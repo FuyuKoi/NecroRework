@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -24,7 +24,7 @@ namespace NecroRework.Powers;
 public sealed class SpiritOfAshReworkPower : PowerModel
 {
     /// <summary>每张虚无牌给的格挡（卡面文字也从这里取，改一处两边同步）。</summary>
-    public const decimal BlockPerLayer = 3m;
+    public const decimal BlockPerLayer = 4m;
 
     public override PowerType Type => PowerType.Buff;
 

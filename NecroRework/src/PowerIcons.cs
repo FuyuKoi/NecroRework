@@ -23,6 +23,7 @@ internal static class PowerIcons
     private const string SicEmCounterIconFile = "sic_em_counter_icon.png";
     private const string PullFromBelowIconFile = "pull_from_below_icon.png";
     private const string FleetingMomentIconFile = "fleeting_moment_icon.png";
+    private const string GhostLanternIconFile = "ghost_lantern_icon.png";
 
     private static Texture2D? _dieForYouIcon;
     private static bool _dieForYouIconTried;
@@ -38,6 +39,8 @@ internal static class PowerIcons
     private static bool _pullFromBelowIconTried;
     private static Texture2D? _fleetingMomentIcon;
     private static bool _fleetingMomentIconTried;
+    private static Texture2D? _ghostLanternIcon;
+    private static bool _ghostLanternIconTried;
 
     public static void Install(Harmony harmony)
     {
@@ -177,6 +180,8 @@ internal static class PowerIcons
 
             case SicEmCounterPower:
                 return LoadCustomIcon(SicEmCounterIconFile, ref _sicEmCounterIcon, ref _sicEmCounterIconTried, "紧追不放计数器");
+            case GhostLanternPower:
+                return LoadCustomIcon(GhostLanternIconFile, ref _ghostLanternIcon, ref _ghostLanternIconTried, "冥灯");
         }
 
         return VanillaPowerFor(power)?.Icon;
@@ -201,6 +206,8 @@ internal static class PowerIcons
 
             case SicEmCounterPower:
                 return LoadCustomIcon(SicEmCounterIconFile, ref _sicEmCounterIcon, ref _sicEmCounterIconTried, "紧追不放计数器");
+            case GhostLanternPower:
+                return LoadCustomIcon(GhostLanternIconFile, ref _ghostLanternIcon, ref _ghostLanternIconTried, "冥灯");
         }
 
         return VanillaPowerFor(power)?.BigIcon;
@@ -351,6 +358,19 @@ internal static class PowerIcons
                 if (icon != null) __result = icon;
                 break;
             }
+            case GhostLanternPower:
+            {
+                var icon = LoadCustomIcon(GhostLanternIconFile, ref _ghostLanternIcon, ref _ghostLanternIconTried, "冥灯");
+                if (icon != null) __result = icon;
+                break;
+            }
+        }
+
+        // 借原版图标的自制能力（紧追不放 / 冥灯等）：模型层默认实现按 Id 去图集里找
+        // xxx_power.tres，找不到就是空白。这里补一次「借用原版能力的图标」。
+        if (__result == null && __instance is PowerModel model)
+        {
+            __result = VanillaPowerFor(model)?.Icon;
         }
     }
 
@@ -401,6 +421,19 @@ internal static class PowerIcons
                 if (icon != null) __result = icon;
                 break;
             }
+            case GhostLanternPower:
+            {
+                var icon = LoadCustomIcon(GhostLanternIconFile, ref _ghostLanternIcon, ref _ghostLanternIconTried, "冥灯");
+                if (icon != null) __result = icon;
+                break;
+            }
+        }
+
+        // 借原版图标的自制能力（紧追不放 / 冥灯等）：模型层默认实现按 Id 去图集里找
+        // xxx_power.tres，找不到就是空白。这里补一次「借用原版能力的图标」。
+        if (__result == null && __instance is PowerModel model)
+        {
+            __result = VanillaPowerFor(model)?.BigIcon;
         }
     }
 

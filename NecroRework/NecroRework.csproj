@@ -68,6 +68,7 @@
     <None Include="sublimation.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="soul_gather.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fleeting_moment_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="ghost_lantern_icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="mend.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fleeting_moment.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fleeting_life.png" CopyToOutputDirectory="PreserveNewest" />

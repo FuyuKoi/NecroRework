@@ -10,8 +10,8 @@ using MegaCrit.Sts2.Core.HoverTips;
 namespace NecroRework.Cards;
 
 /// <summary>
-/// 化作尘泥：1 费蓝色能力。下个回合开始前，剩余格挡的一半转化为等量召唤。
-/// 升级只加「保留」（费用不变）。
+/// 化作尘泥：1 费蓝色能力。下个回合开始前，每层把剩余格挡的 50% 转化为等量召唤
+/// （可叠加：2 张就是 100%）。升级只加「保留」（费用不变）。
 /// </summary>
 public sealed class TurnToDust : CardModel
 {
@@ -34,10 +34,8 @@ public sealed class TurnToDust : CardModel
         {
             await CreatureCmd.TriggerAnim(Owner.Creature, "PowerUp", Owner.Character.PowerUpAnimDelay);
 
-            if (!Owner.Creature.HasPower<TurnToDustPower>())
-            {
-                await PowerCmd.Apply<TurnToDustPower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
-            }
+            // 每次都叠一层：能力是 Counter，2 层就是 100% 剩余格挡转化。
+            await PowerCmd.Apply<TurnToDustPower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
         }
         catch (Exception e)
         {

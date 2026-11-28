@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 
 namespace NecroRework.Cards;
@@ -23,6 +24,12 @@ public sealed class Wavering : CardModel
         : base(0, CardType.Skill, CardRarity.Common, TargetType.Self)
     {
     }
+
+    /// <summary>
+    /// 只为了让卡面能画出能量图标：EnergyIconsFormatter 只认名为 Energy 的变量，
+    /// 缺了它 {Energy:energyIcons()} 会整行原样吐花括号。数值固定 1，不参与任何计算。
+    /// </summary>
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new EnergyVar(1)];
 
     // 卡面提到「虚无」和「耗能」，两个词条都挂出来。
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>

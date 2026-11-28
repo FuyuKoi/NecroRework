@@ -3,6 +3,7 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using NecroRework.Enchantments;
@@ -23,8 +24,14 @@ public sealed class Gather : CardModel
 
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Ethereal];
 
+    // 卡面用 {DoomPower:diff()} 显示层数，数值只留 DoomToSelf 一份。
+    protected override IEnumerable<DynamicVar> CanonicalVars =>
+    [
+        new PowerVar<DoomPower>(DoomToSelf)
+    ];
+
     /// <summary>聚拢给自己上的灾厄层数（卡面与提示共用这一份）。</summary>
-    private const int DoomToSelf = 5;
+    private const int DoomToSelf = 3;
 
     // 卡面写「灾厄」「飘荡」，把两个词条都挂出来。
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
@@ -39,7 +46,7 @@ public sealed class Gather : CardModel
 
         await CardPileCmd.Draw(choiceContext, 1m, Owner);
 
-        // 抽 1 张牌后，自己也吃 5 层灾厄（2026-11-26 新增）。
+        // 抽 1 张牌后，自己也吃 DoomToSelf 层灾厄（2026-11-26 新增，2026-11-28 由 5 降到 3）。
         await DoomUtil.ApplyToSelf(choiceContext, this, DoomToSelf);
 
         var prefs = new CardSelectorPrefs(

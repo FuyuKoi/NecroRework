@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
@@ -135,6 +135,9 @@ internal static class PatchInstaller
         // 初始命匣加强（缚魂命匣 / 无界命匣的召唤量）
         Safe("初始遗物加强", () => StarterRelicRework.Install(harmony));
 
+        // 药水数值重做（骨头酿：召唤 15 → 25）
+        Safe("药水数值", () => PotionReworks.Install(harmony));
+
         // 亡魂牵引：消耗虚无牌时改为自动打出
         Safe("亡魂牵引", () => PullFromBelowRedirect.Install(harmony));
 
@@ -197,6 +200,12 @@ internal static class PatchInstaller
         Safe("灾厄悬停提示", () => DoomHoverTip.Install(harmony));
         Safe("战斗内读数", () => CombatReadouts.Install(harmony));
         Safe("宠物仪式", () => PetRitualFix.Install(harmony));
+
+        // 死者苏生期间敌人意图数字变青色
+        Safe("意图染色", () => IntentWardTint.Install(harmony));
+
+        // 攻击结算总闸门：单个监听者抛异常不再让牌卡在 Play 堆（视觉上的「卡在半空」）
+        Safe("攻击钩子保护", () => HookAttackGuard.Install(harmony));
 
         Main.Log.Info($"[{Main.ModId}] 已挂载 {Reworks.Vars.Count} 个数值改写 / {Reworks.Play.Count} 个效果改写 / {Reworks.Upgrade.Count} 个升级补充 / {Reworks.UpgradeReplace.Count} 个升级替换 / {Reworks.Costs.Count} 个费用改写 / {Reworks.Keywords.Count} 个关键词改写 / {Reworks.Tips.Count} 个提示改写");
         Main.Log.Info(NecroSettings.ForceOverride

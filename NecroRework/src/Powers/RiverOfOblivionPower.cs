@@ -24,7 +24,24 @@ public sealed class RiverOfOblivionPower : PowerModel
 
     public override bool ShouldPlayVfx => false;
 
-    /// <summary>非攻击伤害转给奥斯提。</summary>
+    /// <summary>
+    /// 非攻击伤害在「扣格挡之前」就整笔转给奥斯提：
+    /// 他要为此失去等量生命值，你的格挡一点都不会掉。
+    /// 攻击伤害不归这里管 —— 那是「为你而死」的 50% 分摊在做。
+    /// </summary>
+    public override Creature? ModifyPreBlockDamageTarget(Creature originalTarget, Creature? target, decimal amount,
+        ValueProp props, Creature? dealer)
+    {
+        Player? player = Owner.Player;
+        if (player == null) return target;
+        if (originalTarget != player.Creature && target != player.Creature) return target;
+        if (props.IsPoweredAttack()) return target;
+        if (player.Osty is not { IsAlive: true } osty) return target;
+
+        return osty;
+    }
+
+    /// <summary>兜底：走到扣格挡之后还没被改走的非攻击伤害，也转给奥斯提。</summary>
     public override Creature ModifyUnblockedDamageTarget(Creature target, decimal amount, ValueProp props,
         Creature? dealer)
     {

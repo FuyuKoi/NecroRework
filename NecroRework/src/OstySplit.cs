@@ -126,23 +126,32 @@ internal static class OstySplit
 
             var osty = player.Player?.Osty;
 
-            // 取整规则（用户 2026-11-23 定）：
-            //   整数伤害 → 奥斯提那份向上取整（3 → 2/1、5 → 3/2），保留「奥斯提多担一点」的手感；
-            //   带小数的伤害（易伤×虚弱把 2 变成 2.25 这种）→ 两边精确对半，否则 ceil 会把几乎全部推给奥斯提；
-            //   任何情况下份额都不超过本次未格挡伤害、也不为负
-            //   （曾经 0.250 → 奥斯提 1 / 玩家 −0.75，玩家反而回血）。
+            // 引擎的 Creature.CurrentHp 是 int，LoseHpInternal 里是
+            //   int num = (int)Math.Clamp(amount, 0m, 999999999m);
+            // 也就是**小数直接截断**（不是四舍五入）。所以「未格挡 1.5」本来只会掉 1 点。
+            //
+            // 以前这里是「整数 ceil 对半、小数精确对半」，结果是 1.5 → 0.75 / 0.75，
+            // 两边各自被截断成 0，整整 1 点伤害凭空消失（虚弱把攻击变成 x.25 / x.5 时特别常见）。
+            // 现在先按引擎口径把未格挡量截成整数，再在整数上分账：
+            //   · 奥斯提那份向上取整（3 → 2/1、5 → 3/2），保留「奥斯提多担一点」的手感；
+            //   · 份额不超过未格挡总量、不超过奥斯提当前生命、也不为负。
+            var whole = (int)Math.Floor(amount);
+            if (whole <= 0)
+            {
+                // 不足 1 点：引擎自己也会截断成 0，原样交回去
+                __result = amount;
+                return true;
+            }
+
             var ostyShare = 0m;
             if (osty is { IsAlive: true })
             {
-                var half = amount / 2m;
-                var wholeDamage = amount == Math.Floor(amount);
-                ostyShare = Math.Min(wholeDamage ? Math.Ceiling(half) : half, amount);
-                ostyShare = Math.Min(ostyShare, osty.CurrentHp);
+                ostyShare = Math.Min(Math.Min(Math.Ceiling(whole / 2m), whole), osty.CurrentHp);
             }
 
             if (ostyShare < 0m) ostyShare = 0m;
 
-            var playerShare = amount - ostyShare;
+            var playerShare = whole - ostyShare;
 
             if (ostyShare > 0m && osty != null)
             {
@@ -160,8 +169,8 @@ internal static class OstySplit
                 });
 
                 Main.Log.Info(
-                    $"[{Main.ModId}] 分摊：未格挡 {amount} → 奥斯提 {ostyShare}（HP {osty.CurrentHp}→{osty.CurrentHp - ostyShare}）" +
-                    $"／玩家 {playerShare}（HP {player.CurrentHp}→{player.CurrentHp - playerShare}）");
+                    $"[{Main.ModId}] 分摊：未格挡 {amount}（有效 {whole}）→ 奥斯提 {ostyShare}（HP {osty.CurrentHp}→{osty.CurrentHp - (int)ostyShare}）" +
+                    $"／玩家 {playerShare}（HP {player.CurrentHp}→{player.CurrentHp - (int)playerShare}）");
             }
 
             // 玩家那一半交给引擎原本的扣血流程：格挡已经在上面扣过，这里只走最后一次 LoseHpInternal

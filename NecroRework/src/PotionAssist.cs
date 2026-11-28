@@ -1,9 +1,11 @@
 using System.Reflection;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Potions;
 using MegaCrit.Sts2.Core.Multiplayer.Game.PeerInput;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.Runs;
@@ -26,6 +28,10 @@ internal static class PotionAssist
 	/// 认药水看它的变量里有没有这几个能力键（而不是按药水类名硬编码，这样以后新增的同类药水自动生效）：
 	///  - StrengthPower：力量药水 / 灵活药水 / 菲什油
 	///  - RitualPower：仪式药水（玛扎莱特的赠礼，每回合开始加力量，对奥斯提同样有效）
+	///
+	/// 但光看变量不够：「镣铐药水」这类**给敌人减力量**的药水变量里也有 StrengthPower，
+	/// 一旦被认成「力量药水」就会把奥斯提当靶子（而且它本身是 AllEnemies 目标型）。
+	/// 所以还要过两道闸：目标型必须是「自己/队友」向的，且力量数值必须是正的。
 	/// </summary>
 	private static readonly string[] OstyBuffPowerKeys = ["StrengthPower", "RitualPower"];
 
@@ -69,13 +75,48 @@ internal static class PotionAssist
 		}
 	}
 
+	/// <summary>
+	/// 明确排除的药水（变量长得像力量药水、但语义完全不同的那些）。
+	/// 目前只有镣铐药水：它给**所有敌人**减 7 点力量，丢给奥斯提会有 bug。
+	/// </summary>
+	private static bool IsExcluded(PotionModel potion)
+	{
+		return potion is ShacklingPotion;
+	}
+
+	/// <summary>
+	/// 只有「目标是自己 / 队友」的药水才允许改投给奥斯提。
+	/// 敌人向药水（AllEnemies 等）即使带力量变量也不能算进来。
+	/// </summary>
+	private static bool IsFriendlyTargeted(PotionModel potion)
+	{
+		TargetType target = potion.TargetType;
+		return target == TargetType.Self || target == TargetType.AnyPlayer || target == TargetType.AnyAlly;
+	}
+
 	private static bool IsStrengthPotion(PotionModel potion)
 	{
 		try
 		{
+			if (IsExcluded(potion))
+			{
+				return false;
+			}
+
+			if (!IsFriendlyTargeted(potion))
+			{
+				return false;
+			}
+
 			foreach (string key in OstyBuffPowerKeys)
 			{
-				if (potion.DynamicVars.ContainsKey(key))
+				if (!potion.DynamicVars.ContainsKey(key))
+				{
+					continue;
+				}
+
+				// 数值必须是正的：负值代表「减力量」，那种药水绝不能打在奥斯提身上。
+				if (potion.DynamicVars[key].BaseValue > 0m)
 				{
 					return true;
 				}

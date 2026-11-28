@@ -6,6 +6,7 @@ using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using NecroRework.Enchantments;
@@ -30,6 +31,9 @@ public sealed class SoulGather : CardModel
     }
 
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Ethereal];
+
+    /// <summary>卡面「将 N 张…」里的 N（基础 1；实际每回合的张数等于能力层数）。</summary>
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new IntVar("SoulCount", 1m)];
 
     // 卡面写「飘荡」「灵魂+」，挂附魔词条与升级版灵魂的展示。
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>

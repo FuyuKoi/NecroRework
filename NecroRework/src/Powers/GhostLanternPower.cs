@@ -4,6 +4,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 
@@ -38,10 +39,29 @@ public sealed class GhostLanternPower : PowerModel
     /// <summary>悬停里显示的读数 = 剩余回合数。</summary>
     public override int DisplayAmount => Amount;
 
-    /// <summary>只为了卡面/悬停里的能量图标（{Energy:energyIcons()}），不参与任何数值计算。</summary>
-    // 注：能力身上这个 CanonicalVars 实际没有被应用到 DynamicVars（日志里 variables 只有 Amount），
-    // 所以能力描述里不能用 {Energy:energyIcons()}，改成纯文字的「1点费用」。这里先留着不影响任何逻辑。
-    // protected override IEnumerable<DynamicVar> CanonicalVars => [new EnergyVar(EnergyPerTrigger)];
+    /// <summary>
+    /// 只为说明文字里能画出能量图标（EnergyIconsFormatter 只吃 EnergyVar 这类值，
+    /// 直接写数字或 {Amount} 都画不出图标）。数值固定 1，实际给多少由 EnergyPerTrigger 决定。
+    /// 范式同 <see cref="EnergyCarryPower"/>，那份实测能正常渲染图标。
+    /// </summary>
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new EnergyVar(EnergyPerTrigger)];
+
+    /// <summary>
+    /// 说明文字自己注入变量：能力的 CanonicalVars 在某些实例上不会进 DynamicVars，
+    /// 只在 json 里写 {Amount} / {Energy:energyIcons()} 会原样显示花括号（实测过），
+    /// 所以跟 <see cref="SpiritOfAshReworkPower"/> 一样走覆写 + loc.Add。
+    /// </summary>
+    public override LocString Description
+    {
+        get
+        {
+            int turns = Owner == null ? 1 : Math.Max(1, Amount);
+            LocString loc = new("powers", Id.Entry + ".description");
+            loc.Add("Amount", turns);
+            loc.Add("Energy", EnergyPerTrigger);
+            return loc;
+        }
+    }
 
     protected override object InitInternalData() => new Data();
 

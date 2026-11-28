@@ -58,10 +58,10 @@ public static class NecroSettings
         Description = "多人局里自动启用：亡魂牵引不再自行重打被别的补丁跳过的牌、忧郁降费按回合去重、多重侵蚀只保留第一层。单人局不受影响。")]
     public static bool MultiplayerSafe { get; set; } = true;
 
-    /// <summary>意图预判数字：敌人攻击意图右侧/上方的「（实际伤害）」提示。</summary>
+    /// <summary>意图数字显示系统总开关：红字预判 + 奥斯提分色 + 死者苏生期间的整体青色。</summary>
     [ModSettingsToggle("intent_preview", "ui", Order = 10,
         Label = "意图伤害预判",
-        Description = "开启：在敌人攻击意图上显示你实际会吃到的伤害（红色）以及奥斯提会吃到的部分（青色）。")]
+        Description = "开启：在敌人意图上显示你实际会吃到的伤害（红色）、奥斯提会吃到的部分（青色），死者苏生生效期间整个数字变青色。关闭：意图恢复原版显示。")]
     public static bool IntentPreview { get; set; } = true;
 
     /// <summary>卡图替换：自制卡使用我们提供的卡面，关闭则用原版的占位图。</summary>

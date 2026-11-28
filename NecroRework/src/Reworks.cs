@@ -467,6 +467,17 @@ internal static class Reworks
         [typeof(Reanimate)] = (CardModel _) =>
         {
             return new DynamicVar[1] { (DynamicVar)new SummonVar(5m) };
+        },
+        [typeof(Wisp)] = (CardModel _) =>
+        {
+            // 鬼火：2 费（能量图标）+ 11 层自我灾厄；升级只加「保留」（走原版 OnUpgrade）。
+            // 这张的 Vars 曾经在批量脚本事故里被整条吞掉，导致卡面花括号原样输出、OnPlay 读不到
+            // DynamicVars.Energy / Doom 而直接抛异常 —— 别删这三个键。
+            return new DynamicVar[2]
+            {
+                (DynamicVar)new EnergyVar(2),
+                (DynamicVar)new PowerVar<DoomPower>(11m)
+            };
         }
     };
 
@@ -1244,17 +1255,17 @@ internal static class Reworks
         {
             card.EnergyCost.UpgradeBy(-1);
         },
-        // 吸取生命：原版升级读的是 DevourLifePower 这个键，我们把 Vars 换成 DevourLifeReworkPower 了，
-        // 不整段接管会在升级时抛 KeyNotFoundException。
-        [typeof(DevourLife)] = (CardModel card) =>
-        {
-            ((DynamicVar)card.DynamicVars.Energy).UpgradeValueBy(1m);
-        },
-        // 倒数计时：同上，原版读 CountdownPower，我们换成了 CountdownReworkPower。
-        [typeof(Countdown)] = (CardModel card) =>
-        {
-            card.DynamicVars["CountdownReworkPower"].UpgradeValueBy(2m);
-        },
+        // 吸取生命：升级在下面统一处理（这个字典里同一张卡只能出现一次，
+        // 重复键会让整个字典初始化抛 ArgumentException、所有升级补丁全部失效）。
+        // [typeof(DevourLife)] = (CardModel card) =>
+        // {
+        //     ((DynamicVar)card.DynamicVars.Energy).UpgradeValueBy(1m);
+        // },
+        // 倒数计时：升级在下面统一处理（同样不能在同一字典里出现两次）。
+        // [typeof(Countdown)] = (CardModel card) =>
+        // {
+        //     card.DynamicVars["CountdownReworkPower"].UpgradeValueBy(2m);
+        // },
         // 紧追不放：原版读 SicEmPower（我们换成了 RelentlessPower），整段接管：
         // 伤害 +3、易伤 +1。
         [typeof(SicEm)] = (CardModel card) =>
@@ -1278,6 +1289,12 @@ internal static class Reworks
         [typeof(DanseMacabre)] = (CardModel card) =>
         {
             card.DynamicVars["DanseMacabrePower"].UpgradeValueBy(2m);
+        },
+        // 命运同担：基础「自己 -2 力量 / 敌人 -2 力量」；升级只加敌人的那一半，
+        // 2 → 4（原版是 +1 变 3）。
+        [typeof(SharedFate)] = (CardModel card) =>
+        {
+            card.DynamicVars["EnemyStrengthLoss"].UpgradeValueBy(2m);
         },
         [typeof(DevourLife)] = (CardModel card) =>
         {

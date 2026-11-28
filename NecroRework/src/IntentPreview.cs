@@ -32,6 +32,10 @@ namespace NecroRework;
 ///
 /// 群怪时按敌人行动顺序（CombatState.Enemies 的顺序）做一次整体模拟：
 /// 格挡在模拟中被逐个敌人消耗，所以后面那个敌人显示的是「前面的敌人打完之后」的剩余情况。
+///
+/// 「缓冲」（BufferPower）也在这个模拟里：引擎的顺序是「格挡 → 奥斯提分摊 → 缓冲」，
+/// 缓冲每次吃掉一整笔未被格挡吃掉的掉血（并消耗 1 层），所以它保护的是「你」而不是奥斯提，
+/// 吸引仇恨期间伤害整笔转给奥斯提时不会消耗缓冲。
 /// </summary>
 internal static class IntentPreview
 {
@@ -54,6 +58,10 @@ internal static class IntentPreview
 
 	private static readonly AccessTools.FieldRef<NIntent, Creature> OwnerRef =
 		AccessTools.FieldRefAccess<NIntent, Creature>("_owner");
+
+	/// <summary>原版把所有意图视觉（图标 + 数字）都放在这个容器里，_Process 里整体上下飘。</summary>
+	private static readonly AccessTools.FieldRef<NIntent, Control> HolderRef =
+		AccessTools.FieldRefAccess<NIntent, Control>("_intentHolder");
 
 	private static readonly ConditionalWeakTable<NIntent, State> States = new();
 
@@ -178,26 +186,63 @@ internal static class IntentPreview
 		// 回合末自伤（凋萎/灼伤/腐朽…）先吃格挡，但格挡不够吃掉的那部分不能直接丢掉——
 		// 以前这里是把 block 夹到 0，玩家 0 格挡时这笔伤害就凭空消失了，意图数字自然偏小。
 		// 现在把「没被格挡吃掉的量」记成 selfOverflow，稍后并进第一段攻击的数字里。
-		int selfDamage = ProjectedEndOfTurnSelfDamage(player);
-		int projectedBlock = player.Block + ProjectedEndOfTurnBlock(player, autoPlayed);
-		if (projectedBlock < 0)
+		Creature osty = player.Player?.Osty;
+		int ostyHp = osty is { IsAlive: true } ? osty.CurrentHp : 0;
+
+		// 相忘于川在场时，回合末的状态牌伤害不再碰你的格挡，而是「优先」让奥斯提失去生命值。
+		// 一笔一笔往下扣：奥斯提吃不下就死，这一笔的溢出部分直接作废（不转移给你），
+		// 之后还有别的来源（第 4 张感染、腐朽…）才轮到你自己承受。
+		bool riverSelf = player.HasPower<RiverOfOblivionPower>();
+		int block = player.Block + ProjectedEndOfTurnBlock(player, autoPlayed);
+		if (block < 0)
 		{
-			projectedBlock = 0;
+			block = 0;
 		}
 
-		int absorbedSelf = Math.Min(projectedBlock, selfDamage);
-		int block = projectedBlock - absorbedSelf;
-		int selfOverflow = selfDamage - absorbedSelf;
+		// 「缓冲」：引擎在「格挡 → 奥斯提分摊」之后才让它生效（ModifyHpLostAfterOstyLate），
+		// 每次吃掉一整笔掉血并消耗 1 层；完全被格挡吃掉的伤害不会消耗它。
+		int buffer = Math.Max(0, player.GetPower<BufferPower>()?.Amount ?? 0);
+
+		int selfDamage = 0;
+		int selfOverflow = 0;
+		foreach (int hit in ProjectedEndOfTurnSelfDamages(player))
+		{
+			if (riverSelf && ostyHp > 0)
+			{
+				int taken = Math.Min(ostyHp, hit);
+				ostyHp -= taken;
+				continue;
+			}
+
+			selfDamage += hit;
+
+			int absorbed = Math.Min(block, hit);
+			block -= absorbed;
+
+			int overflow = hit - absorbed;
+			if (overflow > 0 && buffer > 0)
+			{
+				buffer--;
+				overflow = 0;
+			}
+
+			selfOverflow += overflow;
+		}
 
 		// 这些牌在敌人动手之前就会被打出：先算它们的格挡/自伤/敌人触发
 		AutoPlayForecast forecast = ForecastAutoPlays(player, autoPlayed, combatState);
 		block += forecast.Block;
 		// preDamage = 自动打出的牌没被格挡吃掉的自伤 + 回合末状态牌没被格挡吃掉的自伤，
 		// 两者都发生在敌人动手之前，所以在第一段攻击里一起补上。
-		int preDamage = Math.Max(0, forecast.SelfDamage - block) + selfOverflow;
+		int forecastOverflow = Math.Max(0, forecast.SelfDamage - block);
+		if (forecastOverflow > 0 && buffer > 0)
+		{
+			buffer--;
+			forecastOverflow = 0;
+		}
+
+		int preDamage = forecastOverflow + selfOverflow;
 		block = Math.Max(0, block - forecast.SelfDamage);
-		Creature osty = player.Player?.Osty;
-		int ostyHp = osty is { IsAlive: true } ? osty.CurrentHp : 0;
 
 		// 回合结束时玩家还会额外吃一批「灾厄」，它来自两张我们改过的卡：
 		//   · 延续（EnergyCarryPower）：剩余费用 × 层数 层的灾厄；
@@ -357,7 +402,16 @@ internal static class IntentPreview
 						int share = guard ? unblocked : (int)Math.Ceiling(unblocked / 2m);
 						share = Math.Min(share, ostyHp);
 						ostyHp -= share;
-						taken += unblocked - share;
+
+						// 分摊之后剩下的才是「你要掉的」：缓冲会整笔吃掉并消耗 1 层
+						int playerPart = unblocked - share;
+						if (playerPart > 0 && buffer > 0)
+						{
+							buffer--;
+							playerPart = 0;
+						}
+
+						taken += playerPart;
 
 						// 奥斯提掉血 → 「殃及」给玩家灾厄 → 「厄运之衣」转成格挡（每 2 点掉血 1 层灾厄）
 						if (share > 0 && spillover && shroudBlock > 0)
@@ -379,7 +433,14 @@ internal static class IntentPreview
 					}
 					else
 					{
-						taken += unblocked;
+						int playerPart = unblocked;
+						if (playerPart > 0 && buffer > 0)
+						{
+							buffer--;
+							playerPart = 0;
+						}
+
+						taken += playerPart;
 					}
 				}
 
@@ -608,6 +669,78 @@ internal static class IntentPreview
 	/// </summary>
 	private static int ProjectedEndOfTurnSelfDamage(Creature player)
 	{
+		int total = 0;
+		foreach (int source in ProjectedEndOfTurnSelfDamages(player))
+		{
+			total += source;
+		}
+
+		return total;
+	}
+
+	/// <summary>
+	/// 和上面一样，但按「每一笔」分开返回 —— 相忘于川要让奥斯提一笔一笔地吃，
+	/// 吃到某一笔吃不下就死，那一笔的溢出作废。
+	/// </summary>
+	private static List<int> ProjectedEndOfTurnSelfDamages(Creature player)
+	{
+		List<int> sources = new List<int>();
+		var me = player.Player;
+		if (me == null)
+		{
+			return sources;
+		}
+
+		CardPile hand = PileType.Hand.GetPile(me);
+		if (hand != null)
+		{
+			foreach (CardModel card in hand.Cards)
+			{
+				if (!card.HasTurnEndInHandEffect)
+				{
+					continue;
+				}
+
+				if (!card.DynamicVars.TryGetValue("Damage", out DynamicVar dyn) || dyn is not DamageVar damageVar)
+				{
+					continue;
+				}
+
+				if ((damageVar.Props & ValueProp.Unblockable) != 0)
+				{
+					continue;
+				}
+
+				sources.Add((int)Math.Ceiling(damageVar.BaseValue));
+			}
+		}
+
+		if (player.GetPower<ConstrictPower>() is { } constrict)
+		{
+			sources.Add(constrict.Amount);
+		}
+
+		if (player.GetPower<DisintegrationPower>() is { } disintegration)
+		{
+			sources.Add(disintegration.Amount);
+		}
+
+		if (player.GetPower<MagicBombPower>() is { } magicBomb)
+		{
+			sources.Add(magicBomb.Amount);
+		}
+
+		if (player.GetPower<InsatiableDominionPower>() is { } dominion
+			&& dominion.DynamicVars.TryGetValue("Damage", out DynamicVar dominionDamage))
+		{
+			sources.Add((int)Math.Ceiling(dominionDamage.BaseValue));
+		}
+
+		return sources;
+	}
+
+	private static int ProjectedEndOfTurnSelfDamageLegacy(Creature player)
+	{
 		var me = player.Player;
 		if (me == null)
 		{
@@ -800,13 +933,34 @@ internal static class IntentPreview
 				VerticalAlignment = VerticalAlignment.Center,
 				MouseFilter = Control.MouseFilterEnum.Ignore,
 			};
-			node.AddChild(shown);
+			// 挂到原版意图容器里：它会跟着容器一起上下飘（_Process 里整整容器的 Position 在动）。
+			Control? holder = null;
+			try
+			{
+				holder = HolderRef(node);
+			}
+			catch
+			{
+				holder = null;
+			}
+
+			if (holder != null)
+			{
+				holder.AddChild(shown);
+			}
+			else
+			{
+				node.AddChild(shown);
+			}
+
 			ExtraLabels[node] = shown;
 		}
 
 		// 复合意图时数字挪到图标上方：字号取原版意图数字（22）的 90% ≈ 20，再按需求放大 1.3 倍 → 26；
 		// 标签宽度/高度同比放大，x 用「宽的一半」抵消，保证水平仍居中在 64 宽的图标上。
-		shown.Position = new Vector2(-20f, -33f);
+		// 容器静止时 Position.Y == -8（_Process 里是 -(sin*10 + 8)），
+		// 所以原来相对 NIntent 的 -33 换算成容器内是 -25，飘动由容器带着走。
+		shown.Position = new Vector2(-20f, -25f);
 		shown.Size = new Vector2(104f, 26f);
 		shown.AddThemeFontSizeOverride("font_size", 26);
 		shown.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.6f));

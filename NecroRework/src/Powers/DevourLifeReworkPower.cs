@@ -1,3 +1,4 @@
+﻿using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Combat;
@@ -8,6 +9,7 @@ using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 
 namespace NecroRework.Powers;
@@ -27,10 +29,25 @@ public sealed class DevourLifeReworkPower : PowerModel
     public override PowerStackType StackType => PowerStackType.Counter;
 
     /// <summary>
-    /// 只为说明文字里能画出能量图标（EnergyIconsFormatter 只吃 EnergyVar 这类值，
-    /// 直接写 {Amount} 会是纯数字）。数值固定 1，实际获得的费用按 <see cref="PowerModel.Amount"/> 走。
+    /// 卡面/侧栏的图标走 <see cref="Description"/>，这里保留一个 EnergyVar 当兜底
+    /// （EnergyIconsFormatter 只吃 EnergyVar / 数字这类值，直接写 {Amount} 会输出纯数字）。
     /// </summary>
     protected override IEnumerable<DynamicVar> CanonicalVars => [new EnergyVar(1)];
+
+    /// <summary>
+    /// 说明文字按「本次实际获得多少费用」来画：把层数当成 Energy 的值交给
+    /// EnergyIconsFormatter —— 它会自动 1~4 点画对应个数的能量图标、5 点及以上显示「N〔图标〕」。
+    /// </summary>
+    public override LocString Description
+    {
+        get
+        {
+            int total = Owner == null ? 1 : Math.Max(1, Amount);
+            LocString loc = new("powers", Id.Entry + ".description");
+            loc.Add("Energy", total);
+            return loc;
+        }
+    }
 
     public override async Task AfterCardPlayed(PlayerChoiceContext choiceContext, CardPlay cardPlay)
     {

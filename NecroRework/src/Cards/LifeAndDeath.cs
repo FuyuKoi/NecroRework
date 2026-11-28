@@ -1,8 +1,10 @@
+using System.Linq;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
@@ -27,7 +29,8 @@ public sealed class LifeAndDeath : CardModel
     {
     }
 
-    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Ethereal];
+    // 原来带「虚无」，改为「保留」：这张牌要等奥斯提掉血/叠灾厄之后打才疼，留在手里更有用。
+    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Retain];
 
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
@@ -93,6 +96,37 @@ public sealed class LifeAndDeath : CardModel
             return;
         }
 
-        description.Add("DamageReadout", $"\n[green]（造成{DamageOf(this)}点伤害）[/green]");
+        description.Add("DamageReadout", $"\n[green]（造成{PreviewDamage()}点伤害）[/green]");
+    }
+
+    /// <summary>
+    /// 卡面读数：把「致死性」这类与目标无关的加成算进来。
+    /// 易伤是目标侧的修饰，手里没选目标时算不到；场上恰好只剩一个敌人时按它算。
+    /// </summary>
+    private int PreviewDamage()
+    {
+        int baseDamage = DamageOf(this);
+        if (baseDamage <= 0) return 0;
+
+        try
+        {
+            if (CombatState is not { } combatState) return baseDamage;
+            if (Owner is not { } owner) return baseDamage;
+            if (owner.Osty is not { IsAlive: true } osty) return baseDamage;
+
+            Creature? target = CurrentTarget;
+            if (target == null && combatState.HittableEnemies.Count() == 1)
+            {
+                target = combatState.HittableEnemies.First();
+            }
+
+            decimal modified = Hook.ModifyDamage(owner.RunState, combatState, target, osty, baseDamage,
+                ValueProp.Move, this, null, ModifyDamageHookType.All, CardPreviewMode.None, out _);
+            return Math.Max(0, (int)Math.Round(modified, MidpointRounding.AwayFromZero));
+        }
+        catch
+        {
+            return baseDamage;
+        }
     }
 }
