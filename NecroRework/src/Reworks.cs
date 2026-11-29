@@ -1017,10 +1017,8 @@ internal static class Reworks
                 await CreatureCmd.TriggerAnim(card.Owner.Creature, "Cast", card.Owner.Character.CastAnimDelay);
                 await PowerCmd.Apply<StrengthPower>(ctx, card.Owner.Creature, -card.DynamicVars["PlayerStrengthLoss"].BaseValue, card.Owner.Creature, card, false);
                 await PowerCmd.Apply<StrengthPower>(ctx, target, -card.DynamicVars["EnemyStrengthLoss"].BaseValue, card.Owner.Creature, card, false);
-                if (card.Owner.Creature.GetPower<SharedFatePower>() == null)
-                {
-                    await PowerCmd.Apply<SharedFatePower>(ctx, card.Owner.Creature, 1m, card.Owner.Creature, card, false);
-                }
+                // 每次都叠一层（能力是 Counter）：叠 2 层时敌人涨 1 点力量，奥斯提拿 2 点。
+                await PowerCmd.Apply<SharedFatePower>(ctx, card.Owner.Creature, 1m, card.Owner.Creature, card, false);
             }
         },
         [typeof(CallOfTheVoid)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>

@@ -1,4 +1,16 @@
-{
+﻿{
   "BONE_FLUTE.description": "每回合[gold]奥斯提[/gold]第一次攻击时，获得[blue]{Block}[/blue]点[gold]格挡[/gold]。",
-  "BOUND_PHYLACTERY.description": "在每场战斗的前三个回合开始时，[gold]召唤[/gold][blue]2[/blue]。之后每个回合开始时，[gold]召唤[/gold][blue]1[/blue]。"
+  "BOUND_PHYLACTERY.description": "在每场战斗的前三个回合开始时，[gold]召唤[/gold][blue]2[/blue]。之后每个回合开始时，[gold]召唤[/gold][blue]1[/blue]。",
+  "BOUND_PHYLACTERY.base": "在你的回合开始时，[gold]召唤[/gold][blue]2[/blue]。若[gold]奥斯提[/gold]的生命值大于50%，改为[gold]召唤[/gold][blue]3[/blue]。",
+  "BOUND_PHYLACTERY.t0_extra": "",
+  "BOUND_PHYLACTERY.preview_t1": "[color=#8a8a8a]幽冥接纳一切[/color]",
+  "BOUND_PHYLACTERY.preview_t2": "[color=#8a8a8a]死神永生。[/color]",
+  "BOUND_PHYLACTERY.evo_t1": "[gold]奥斯提[/gold]承受你受到的一切伤害与[gold]灾厄[/gold]；格挡牌改为提供等量[gold]召唤[/gold]。",
+  "BOUND_PHYLACTERY.evo_t2": "[gold]奥斯提[/gold]攻击时[gold]召唤[/gold][blue]5[/blue]并施加[blue]5[/blue]层[gold]灾厄[/gold]；在你的回合内，[gold]奥斯提[/gold]不会失去任何生命。",
+  "PHYLACTERY_UNBOUND.base": "在战斗开始时，[gold]召唤[/gold][blue]10[/blue]。在你的回合开始时，[gold]召唤[/gold][blue]4[/blue]；若[gold]奥斯提[/gold]的生命值大于50%，改为[gold]召唤[/gold][blue]5[/blue]。",
+  "PHYLACTERY_UNBOUND.t0_extra": "",
+  "PHYLACTERY_UNBOUND.preview_t1": "[color=#8a8a8a]幽冥接纳一切[/color]",
+  "PHYLACTERY_UNBOUND.preview_t2": "[color=#8a8a8a]死神永生。[/color]",
+  "PHYLACTERY_UNBOUND.evo_t1": "[gold]奥斯提[/gold]承受你受到的一切伤害与[gold]灾厄[/gold]；格挡牌改为提供等量[gold]召唤[/gold]。",
+  "PHYLACTERY_UNBOUND.evo_t2": "[gold]奥斯提[/gold]攻击时[gold]召唤[/gold][blue]5[/blue]并施加[blue]5[/blue]层[gold]灾厄[/gold]；在你的回合内，[gold]奥斯提[/gold]不会失去任何生命。"
 }

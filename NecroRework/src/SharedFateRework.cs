@@ -51,12 +51,15 @@ internal static class SharedFateRework
             {
                 Creature? creature = player.Creature;
                 if (creature == null || !creature.IsAlive) continue;
-                if (creature.GetPower<SharedFatePower>() == null) continue;
+                SharedFatePower? fate = creature.GetPower<SharedFatePower>();
+                if (fate == null) continue;
 
                 Creature? osty = player.Osty;
                 if (osty is not { IsAlive: true }) continue;
 
-                _ = MirrorAsync(creature, osty, amount);
+                // 叠了几层就拿几倍：2 层命运同担 → 敌人涨 3 点力量，奥斯提拿 6 点。
+                int layers = Math.Max(1, fate.Amount);
+                _ = MirrorAsync(creature, osty, amount * layers);
             }
         }
         catch (Exception e)

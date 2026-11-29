@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -17,7 +17,8 @@ public sealed class SharedFatePower : PowerModel
 {
     public override PowerType Type => PowerType.Buff;
 
-    public override PowerStackType StackType => PowerStackType.Single;
+    // 可叠加：每多打一张命运同担，敌人下一次涨力量时奥斯提就拿双倍。
+    public override PowerStackType StackType => PowerStackType.Counter;
 
     public override int DisplayAmount => Amount;
 }

@@ -37,6 +37,14 @@ internal static class StarterRelicRework
 
     public static void Install(Harmony harmony)
     {
+        // 装了「初始遗物进化」时，两个命匣的召唤量/开战召唤都由联动层接管，
+        // 这里再挂前缀会互相覆盖（两边都是 return false 的前缀），所以直接让位。
+        if (StrongerStartersCompat.Detected)
+        {
+            Main.Log.Info($"[{Main.ModId}] 初始遗物加强：交给「初始遗物进化」联动层，本次不装");
+            return;
+        }
+
         // 缚魂命匣：描述改成写死的新规则（数值随回合变，没法用动态变量表达）
         PatchGetter(harmony, typeof(BoundPhylactery), "CanonicalVars", nameof(BoundVarsPrefix));
         Patch(harmony, typeof(BoundPhylactery), "BeforeCombatStart", nameof(BoundBeforeCombatStartPrefix));

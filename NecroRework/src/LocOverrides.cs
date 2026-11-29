@@ -23,6 +23,21 @@ internal static class LocOverrides
     /// <summary>key → 我们自己的文本（当前语言；缺 current 语言时用 zhs）。</summary>
     private static readonly Dictionary<string, string> Owned = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// 运行时覆盖（优先级高于 json）：给「只在装了某个联动 mod 时才换文案」的场景用，
+    /// 例如初始遗物进化联动里 description 要变成 {Base}{Extra}{Evolution}。
+    /// </summary>
+    private static readonly Dictionary<string, string> Runtime = new(StringComparer.Ordinal);
+
+    /// <summary>注册一条运行时文案覆盖（任何时候都能调，立刻生效）。</summary>
+    internal static void SetRuntime(string key, string text)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+
+        Runtime[key] = text;
+        Main.Log.Info($"[{Main.ModId}] 运行时文案覆盖：{key}");
+    }
+
     private static readonly FieldInfo Translations =
         AccessTools.Field(typeof(LocTable), "_translations");
 
@@ -168,16 +183,25 @@ internal static class LocOverrides
     /// <summary>我们自己的 key 一律返回我们的文本，避免被别的 mod 的本地化表盖掉。</summary>
     private static bool GetRawTextPrefix(LocTable __instance, string key, ref string __result)
     {
-        if (!NecroSettings.CardReworks || !NecroSettings.ForceOverride) return true;
+        if (!NecroSettings.CardReworks) return true;
         if (string.IsNullOrEmpty(key)) return true;
-
-        EnsurePreferred();
-        if (Owned.Count == 0) return true;
-        if (!Owned.TryGetValue(key, out var text)) return true;
 
         // 只接管卡牌 / 能力 / 附魔 / 遗物这四张表，别的表不碰。
         var tableName = TableName?.GetValue(__instance) as string;
         if (tableName is not ("cards" or "powers" or "enchantments" or "relics")) return true;
+
+        // 运行时覆盖优先（联动 mod 的文案在这里生效，不用改 json；不受「最高优先级」开关影响）
+        if (Runtime.TryGetValue(key, out var runtimeText))
+        {
+            __result = runtimeText;
+            return false;
+        }
+
+        if (!NecroSettings.ForceOverride) return true;
+
+        EnsurePreferred();
+        if (Owned.Count == 0) return true;
+        if (!Owned.TryGetValue(key, out var text)) return true;
 
         __result = text;
         return false;
@@ -189,15 +213,23 @@ internal static class LocOverrides
     /// </summary>
     private static void GetRawTextPostfix(LocTable __instance, string key, ref string __result)
     {
-        if (!NecroSettings.CardReworks || !NecroSettings.ForceOverride) return;
+        if (!NecroSettings.CardReworks) return;
         if (string.IsNullOrEmpty(key)) return;
+
+        var tableName = TableName?.GetValue(__instance) as string;
+        if (tableName is not ("cards" or "powers" or "enchantments" or "relics")) return;
+
+        if (Runtime.TryGetValue(key, out var runtimeText))
+        {
+            __result = runtimeText;
+            return;
+        }
+
+        if (!NecroSettings.ForceOverride) return;
 
         EnsurePreferred();
         if (Owned.Count == 0) return;
         if (!Owned.TryGetValue(key, out var text)) return;
-
-        var tableName = TableName?.GetValue(__instance) as string;
-        if (tableName is not ("cards" or "powers" or "enchantments" or "relics")) return;
 
         __result = text;
     }
