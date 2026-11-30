@@ -1,0 +1,198 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models;
+using NecroRework.Cards;
+
+namespace NecroRework;
+
+/// <summary>
+/// 与「随机数预测 / RandomForeseer」的联动：让「万事皆空」也能像添柴那样
+/// 在出牌前把「会烧出什么牌」显示出来。
+///
+/// 对方没有对外注册接口（内部 <c>CardOnPlayMirrors.Registry</c> 是 private 的
+/// <c>MethodMirrorRegistry&lt;CardModel, CardOnPlayMirrorContext&gt;</c>，逐张卡硬编码 Register），
+/// 所以这里全走反射：
+///   1. 取到 Registry 字段；
+///   2. 用表达式树现造一个 <c>Action&lt;AllIsVoid, CardOnPlayMirrorContext&gt;</c> 委托，
+///      指向本类的 <see cref="Mirror(object, object)"/>；
+///   3. 通过 Registry.Register&lt;AllIsVoid&gt;(委托) 注册进去。
+/// 任何一步失败只打日志、绝不抛异常（没装这个 mod 时完全没影响）。
+/// </summary>
+internal static class RandomForeseerCompat
+{
+    private const string MirrorsType = "RandomForeseer.InCombat.Mirrors.Cards.OnPlay.CardOnPlayMirrors";
+    private const string GenerationExtType = "RandomForeseer.InCombat.Extensions.CombatCardGenerationExtensions";
+
+    private static Type? _ctxType;
+    private static MethodInfo? _getForCombat;
+    private static MethodInfo? _exhaust;
+    private static MethodInfo? _addGenerated;
+
+    internal static bool Installed { get; private set; }
+
+    private static bool _retryHooked;
+
+    /// <summary>
+    /// 先试一次；没探测到就挂一个「战斗开始时再试」的补丁。
+    /// RandomForeseer 的初始化比我们晚，启动时它的类型还不存在，所以必须延迟到能看见它的时候。
+    /// </summary>
+    public static void Install(Harmony harmony)
+    {
+        if (TryInstall()) return;
+
+        if (_retryHooked) return;
+        try
+        {
+            MethodInfo? beforeStart = AccessTools.Method(typeof(Hook), "BeforeCombatStart");
+            if (beforeStart != null)
+            {
+                harmony.Patch(beforeStart, postfix: new HarmonyMethod(typeof(RandomForeseerCompat), nameof(RetryPostfix)));
+                _retryHooked = true;
+                Main.Log.Info($"[{Main.ModId}] 随机数预测：本次启动没看到它，改为第一次战斗开始时再试一次");
+            }
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 随机数预测：延迟探测挂载失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>战斗开始时再试一次；成功后就退休，不再重复。</summary>
+    private static void RetryPostfix()
+    {
+        if (Installed) return;
+        TryInstall();
+    }
+
+    private static bool TryInstall()
+    {
+        if (Installed) return true;
+        try
+        {
+            Type? mirrors = AccessTools.TypeByName(MirrorsType);
+            if (mirrors == null) return false;
+
+            FieldInfo? registryField = mirrors.GetField("Registry", BindingFlags.Static | BindingFlags.NonPublic);
+            object? registry = registryField?.GetValue(null);
+            if (registry == null)
+            {
+                Main.Log.Warn($"[{Main.ModId}] 随机数预测：拿不到 Registry 字段，联动关闭");
+                return;
+            }
+
+            Type registryType = registry.GetType();
+            Type[] args = registryType.GetGenericArguments();
+            if (args.Length != 2)
+            {
+                Main.Log.Warn($"[{Main.ModId}] 随机数预测：Registry 泛型参数不对（{registryType}），联动关闭");
+                return;
+            }
+
+            _ctxType = args[1];
+
+            MethodInfo? registerOpen = registryType.GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .FirstOrDefault(m => m.Name == "Register" && m.IsGenericMethodDefinition
+                                     && m.GetParameters().Length == 1);
+            if (registerOpen == null)
+            {
+                Main.Log.Warn($"[{Main.ModId}] 随机数预测：Registry 没有 Register 方法，联动关闭");
+                return;
+            }
+
+            MethodInfo register = registerOpen.MakeGenericMethod(typeof(AllIsVoid));
+
+            // (AllIsVoid card, TCtx ctx) => Mirror((object)card, (object)ctx)
+            MethodInfo? mirror = typeof(RandomForeseerCompat)
+                .GetMethod(nameof(Mirror), BindingFlags.Static | BindingFlags.NonPublic);
+            if (mirror == null) return;
+
+            var pCard = System.Linq.Expressions.Expression.Parameter(typeof(AllIsVoid), "card");
+            var pCtx = System.Linq.Expressions.Expression.Parameter(_ctxType, "context");
+            var body = System.Linq.Expressions.Expression.Call(
+                mirror,
+                System.Linq.Expressions.Expression.Convert(pCard, typeof(object)),
+                System.Linq.Expressions.Expression.Convert(pCtx, typeof(object)));
+            Type delegateType = typeof(Action<,>).MakeGenericType(typeof(AllIsVoid), _ctxType);
+            Delegate del = System.Linq.Expressions.Expression
+                .Lambda(delegateType, body, pCard, pCtx)
+                .Compile();
+
+            register.Invoke(registry, [del]);
+
+            Type? genExt = AccessTools.TypeByName(GenerationExtType);
+            _getForCombat = genExt?.GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .FirstOrDefault(m => m.Name == "GetForCombat" && m.GetParameters().Length == 4);
+
+            Installed = true;
+            Main.Log.Info($"[{Main.ModId}] 随机数预测：已注册「万事皆空」的出牌镜像（会显示烧出什么牌）");
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 随机数预测联动失败（不影响正常游戏）：{ex.Message}");
+        }
+    }
+
+    /// <summary>对方的出牌镜像回调：把「烧掉手牌 → 生成等量随机牌」这套结果喂给它的模拟器。</summary>
+    private static void Mirror(object cardObject, object context)
+    {
+        try
+        {
+            if (cardObject is not AllIsVoid card || context == null) return;
+
+            object? ownerState = context.GetType().GetProperty("OwnerState")?.GetValue(context);
+            object? hand = ownerState?.GetType().GetProperty("Hand")?.GetValue(ownerState);
+            object? cards = hand?.GetType().GetProperty("Cards")?.GetValue(hand);
+            if (cards is not IEnumerable handCards) return;
+
+            object? simulator = context.GetType().GetProperty("Simulator")?.GetValue(context);
+            if (simulator == null) return;
+
+            _exhaust ??= simulator.GetType()
+                .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .FirstOrDefault(m => m.Name == "Exhaust" && m.GetParameters().Length == 2);
+            if (_exhaust == null) return;
+
+            List<object> handList = handCards.Cast<object>().ToList();
+            foreach (object predicted in handList)
+            {
+                _exhaust.Invoke(simulator, [predicted, true]);
+            }
+
+            int count = handList.Count;
+            if (count <= 0) return;
+
+            Player? owner = card.Owner;
+            if (owner == null) return;
+
+            // 生成等量的随机牌（走它自己的 GetForCombat 扩展，随机流才跟真实结算一致）
+            object? rng = context.GetType().GetProperty("Rng")?.GetValue(context)
+                          ?? context.GetType().GetProperty("CardGenerationRng")?.GetValue(context);
+            object? rngStream = rng?.GetType().GetProperty("CombatCardGeneration")?.GetValue(rng) ?? rng;
+            if (_getForCombat == null || rngStream == null) return;
+
+            List<CardModel> pool = owner.Character.CardPool
+                .GetUnlockedCards(owner.UnlockState, owner.RunState.CardMultiplayerConstraint)
+                .ToList();
+
+            object? generated = _getForCombat.Invoke(null, [pool, owner, count, rngStream]);
+            if (generated == null) return;
+
+            _addGenerated ??= simulator.GetType()
+                .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .FirstOrDefault(m => m.Name == "AddGeneratedCardsToCombat" && m.GetParameters().Length >= 3);
+            if (_addGenerated == null) return;
+
+            _addGenerated.Invoke(simulator, [generated, PileType.Hand, owner, CardPilePosition.Bottom]);
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 万事皆空预测镜像出错（忽略）：{ex.Message}");
+        }
+    }
+}

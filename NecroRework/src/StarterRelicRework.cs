@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
@@ -35,8 +35,18 @@ internal static class StarterRelicRework
     private const decimal UnboundCombatStartSummon = 8m;
     private const decimal UnboundTurnSummon = 3m;
 
+    /// <summary>挂过的补丁目标，联动层晚初始化时要能整体撤回。</summary>
+    private static readonly List<MethodBase> PatchedTargets = [];
+
+    private static Harmony? _harmony;
+
+    /// <summary>是否已经挂上（撤回后置 false）。</summary>
+    internal static bool Installed { get; private set; }
+
     public static void Install(Harmony harmony)
     {
+        _harmony = harmony;
+
         // 装了「初始遗物进化」时，两个命匣的召唤量/开战召唤都由联动层接管，
         // 这里再挂前缀会互相覆盖（两边都是 return false 的前缀），所以直接让位。
         if (StrongerStartersCompat.Detected)
@@ -44,6 +54,8 @@ internal static class StarterRelicRework
             Main.Log.Info($"[{Main.ModId}] 初始遗物加强：交给「初始遗物进化」联动层，本次不装");
             return;
         }
+
+        Installed = true;
 
         // 缚魂命匣：描述改成写死的新规则（数值随回合变，没法用动态变量表达）
         PatchGetter(harmony, typeof(BoundPhylactery), "CanonicalVars", nameof(BoundVarsPrefix));
@@ -65,6 +77,7 @@ internal static class StarterRelicRework
             return;
         }
 
+        PatchedTargets.Add(target);
         harmony.Patch(target, prefix: new HarmonyMethod(
             AccessTools.Method(typeof(StarterRelicRework), prefixName)));
     }
@@ -78,8 +91,31 @@ internal static class StarterRelicRework
             return;
         }
 
+        PatchedTargets.Add(getter);
         harmony.Patch(getter, prefix: new HarmonyMethod(
             AccessTools.Method(typeof(StarterRelicRework), prefixName)));
+    }
+
+    /// <summary>联动层晚一步才发现（对方比我们加载得晚）时，把这里的补丁全部撤回。</summary>
+    internal static void Uninstall()
+    {
+        if (!Installed || _harmony == null) return;
+
+        foreach (MethodBase target in PatchedTargets)
+        {
+            try
+            {
+                _harmony.Unpatch(target, HarmonyPatchType.Prefix, _harmony.Id);
+            }
+            catch (Exception e)
+            {
+                Main.Log.Warn($"[{Main.ModId}] 撤回初始遗物加强失败（{target.Name}）：{e.Message}");
+            }
+        }
+
+        PatchedTargets.Clear();
+        Installed = false;
+        Main.Log.Info($"[{Main.ModId}] 初始遗物加强：已撤回，改由「初始遗物进化」联动层接管");
     }
 
     private static Task SummonAsync(RelicModel relic, decimal amount)

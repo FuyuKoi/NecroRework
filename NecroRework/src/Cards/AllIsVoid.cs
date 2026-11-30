@@ -19,8 +19,9 @@ namespace NecroRework.Cards;
 public sealed class AllIsVoid : CardModel
 {
     public AllIsVoid()
-        : base(1, CardType.Skill, CardRarity.Rare, TargetType.Self)
+        : base(0, CardType.Skill, CardRarity.Rare, TargetType.Self)
     {
+        // 升级前后都是 0 费（升级只让生成的牌变成升级过的）。
     }
 
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Ethereal];

@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
@@ -131,6 +131,12 @@ internal static class PatchInstaller
 
         // 骨笛重做：每回合奥斯提第一次攻击时给 5 点格挡
         Safe("骨笛重做", () => BoneFluteRework.Install(harmony));
+
+        // 原版无色卡「飞溅」追加：召唤 1、获得 2 点辉星
+        Safe("飞溅追加效果", () => SplashRework.Install(harmony));
+
+        // 与「随机数预测 / RandomForeseer」联动：让万事皆空能预览会烧出什么
+        Safe("随机数预测联动", () => RandomForeseerCompat.Install(harmony));
 
         // 与「初始遗物进化 / Stronger Starters」的联动：先装，它会先探测对方是否存在，
         // 探测到就由联动层接管两个命匣（下面的「初始遗物加强」会自动让位）。

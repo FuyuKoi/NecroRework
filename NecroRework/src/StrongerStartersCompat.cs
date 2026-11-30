@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -48,8 +48,36 @@ internal static class StrongerStartersCompat
     private static Type? _tierTracker;
     private static MethodInfo? _hasTier;
 
+    private static Harmony? _harmony;
+
     public static void Install(Harmony harmony)
     {
+        _harmony = harmony;
+        TrySetup();
+
+        if (Detected) return;
+
+        // 对方可能比我们初始化得晚（mod 加载顺序不定），
+        // 所以第一次战斗开始时再探测一次；探测到了再把「初始遗物加强」整体撤回。
+        PatchHook(harmony, "BeforeCombatStart", postfix: nameof(RetryPostfix));
+        Main.Log.Info($"[{Main.ModId}] 初始遗物进化：本次没探测到，将在第一次战斗开始时再试一次");
+    }
+
+    /// <summary>战斗开始时再探测一次（只在前几次尝试，探测到就停）。</summary>
+    private static void RetryPostfix()
+    {
+        if (Detected) return;
+
+        TrySetup();
+        if (!Detected) return;
+
+        StarterRelicRework.Uninstall();
+    }
+
+    private static void TrySetup()
+    {
+        if (Detected) return;
+
         Type? starterHooks = AccessTools.TypeByName(StarterHooksType);
         Type? evolutionHooks = AccessTools.TypeByName(EvolutionHooksType);
         _tierTracker = AccessTools.TypeByName(TierTrackerType);
@@ -58,11 +86,12 @@ internal static class StrongerStartersCompat
         if (starterHooks == null || evolutionHooks == null || _hasTier == null)
         {
             Detected = false;
-            Main.Log.Info($"[{Main.ModId}] 未检测到初始遗物进化 mod，联动关闭");
+            Main.Log.Info($"[{Main.ModId}] 未检测到初始遗物进化 mod（稍后会在战斗开始时再试）");
             return;
         }
 
         Detected = true;
+        Harmony harmony = _harmony!;
 
         // ① 每回合召唤量：2 / 3（缚魂），4 / 5（无界）
         Patch(harmony, starterHooks, "ResolveNecroTurnSummon", nameof(ResolveNecroTurnSummonPrefix));

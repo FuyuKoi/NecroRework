@@ -30,10 +30,8 @@ public sealed class FleetingLife : CardModel
     {
         await CreatureCmd.TriggerAnim(Owner.Creature, "PowerUp", Owner.Character.PowerUpAnimDelay);
 
-        if (Owner.Creature.GetPower<FleetingLifePower>() == null)
-        {
-            await PowerCmd.Apply<FleetingLifePower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
-        }
+        // 可叠加：每多打一张，达成条件时给的无实体层数 +1（能力是 Counter，Amount 就是每次给的层数）。
+        await PowerCmd.Apply<FleetingLifePower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
     }
 
     protected override void OnUpgrade()

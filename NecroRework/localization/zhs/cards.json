@@ -123,5 +123,6 @@
   "TRANSFIGURE.description": "给一张[gold]手牌[/gold]添加[gold]重放[/gold]。\n其耗能增加{Energy:energyIcons()}。",
   "WAVERING.title": "飘摇不定",
   "WAVERING.description": "丢弃2张牌。\n随机选择[gold]手牌[/gold]中的一张[gold]虚无[/gold]卡牌，使其在你下次打出它之前耗能减少{Energy:energyIcons()}。",
-  "WAVERING.selectionScreenPrompt": "选择2张牌丢弃。"
+  "WAVERING.selectionScreenPrompt": "选择2张牌丢弃。",
+  "SPLASH.description": "[gold]召唤[/gold]1。\n获得{Stars:starIcons()}。\n从3张其他角色的{IfUpgraded:show:[gold]升级过的[/gold]}攻击牌中选择1张加入你的[gold]手牌[/gold]。这张牌在本回合免费打出。"
 }

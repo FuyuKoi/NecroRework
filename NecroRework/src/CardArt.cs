@@ -32,6 +32,12 @@ internal static class CardArt
         [typeof(RiverOfOblivion)] = "river_of_oblivion.png",
         [typeof(SoulBarrier)] = "soul_barrier.png",
         [typeof(Continuation)] = "continuation.png",
+        [typeof(Wavering)] = "wavering.png",
+        [typeof(Cover)] = "cover.png",
+        [typeof(TurnToDust)] = "turn_to_dust.png",
+        [typeof(RebornAnew)] = "reborn_anew.png",
+        [typeof(Forsake)] = "forsake.png",
+        [typeof(Gaze)] = "gaze.png",
         [typeof(GhostLantern)] = "ghost_lantern.png",
         [typeof(Overdraft)] = "overdraft.png",
         [typeof(LivingEnd)] = "living_end.png",
@@ -410,8 +416,7 @@ internal static class CardArt
 
     /// <summary>还没有专属卡图的新卡，统一用游戏自带的 beta 占位图。</summary>
     private static bool UsesPlaceholder(CardModel card) =>
-        card is Cover or Gaze
-            or Forsake or TurnToDust or RebornAnew or Wavering;
+        false;
 
     private static Texture2D Load(string fileName)
     {
