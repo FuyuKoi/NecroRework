@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
@@ -6,6 +6,8 @@ using MegaCrit.Sts2.Core.Commands.Builders;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Hooks;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Monsters;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
@@ -23,12 +25,69 @@ internal static class CalcifyGuard
     /// <summary>每个玩家当前每段攻击的格挡量（随钙化层数累加，每场战斗独立）。</summary>
     private static readonly ConditionalWeakTable<Creature, StrongBox<decimal>> Blocks = new();
 
+    /// <summary>每个玩家「每消耗一张牌召唤几张」（同样随钙化层数累加）。</summary>
+    private static readonly ConditionalWeakTable<Creature, StrongBox<decimal>> Summons = new();
+
     public static void Add(Creature player, decimal block)
     {
         if (player == null || block <= 0m) return;
 
         var box = Blocks.GetOrCreateValue(player);
         box.Value += block;
+    }
+
+    public static void AddSummon(Creature player, decimal amount)
+    {
+        if (player == null || amount <= 0m) return;
+
+        var box = Summons.GetOrCreateValue(player);
+        box.Value += amount;
+    }
+
+    /// <summary>当前每段攻击的格挡量（没记过就是 0）。</summary>
+    public static decimal BlockOf(Creature? creature)
+    {
+        return creature != null && Blocks.TryGetValue(creature, out StrongBox<decimal>? box) ? box.Value : 0m;
+    }
+
+    /// <summary>当前「每消耗一张牌召唤几张」（没记过就是 0）。</summary>
+    public static decimal SummonOf(Creature? creature)
+    {
+        return creature != null && Summons.TryGetValue(creature, out StrongBox<decimal>? box) ? box.Value : 0m;
+    }
+
+    /// <summary>
+    /// 钙化：玩家每消耗一张牌就召唤一份。由 PassiveExhaustLog.Record 调用
+    /// （那是「牌真的进消耗堆」的唯一公共口子，虚无自燃也走它）。
+    /// </summary>
+    internal static void SummonOnExhaust(CardModel card)
+    {
+        try
+        {
+            if (card?.Owner is not { } player) return;
+            Creature? creature = player.Creature;
+            if (creature == null || !creature.IsAlive) return;
+            if (!creature.HasPower<CalcifyPower>()) return;
+            if (!Summons.TryGetValue(creature, out StrongBox<decimal>? box) || box.Value <= 0m) return;
+
+            _ = SummonAsync(player, box.Value, creature.GetPower<CalcifyPower>());
+        }
+        catch (Exception e)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 钙化召唤失败（忽略）: {e.Message}");
+        }
+    }
+
+    private static async Task SummonAsync(Player player, decimal amount, CalcifyPower? source)
+    {
+        try
+        {
+            await OstyCmd.Summon(new ThrowingPlayerChoiceContext(), player, amount, source);
+        }
+        catch (Exception e)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 钙化召唤异常（忽略）: {e.Message}");
+        }
     }
 
     public static void Install(Harmony harmony)
@@ -54,6 +113,7 @@ internal static class CalcifyGuard
     private static void BeforeCombatStartPostfix()
     {
         Blocks.Clear();
+        Summons.Clear();
     }
 
     private static void AfterAttackPostfix(AttackCommand command)

@@ -1,4 +1,4 @@
-﻿{
+{
   "UNLEASH.description": "[gold]奥斯提[/gold]造成{CalculatedDamage:diff()}点伤害。\n本场战斗中你每[gold]召唤[/gold]{Summon:diff()}，这张牌就额外造成{ExtraDamage:diff()}点伤害。",
   "DEFILE.description": "造成{Damage:diff()}点伤害。\n转移至多{DoomPower:diff()}层[gold]灾厄[/gold]给该敌人。",
   "BLIGHT_STRIKE.description": "获得4层[gold]灾厄[/gold]。\n造成{Damage:diff()}点伤害。\n给予等量于所造成伤害的[gold]灾厄[/gold]。",
@@ -39,7 +39,7 @@
   "COUNTDOWN.description": "在你的回合开始时，给予随机敌人{CountdownReworkPower:diff()}层[gold]灾厄[/gold]，然后你失去等量[gold]灾厄[/gold]。",
   "SLEIGHT_OF_FLESH.description": "每当你给予一个敌人负面状态时，使其受到{SleightOfFleshPower:diff()}点伤害。",
   "HAUNT.description": "{IfUpgraded:show:打出时，将一张[gold]灵魂[/gold]放入你的[gold]手牌[/gold]。\n}每当你打出一张[gold]灵魂[/gold]时，随机一名敌人失去{HpLoss:diff()}点生命。",
-  "CALCIFY.description": "[gold]奥斯提[/gold]的攻击额外造成{CalcifyPower:diff()}点伤害，且每次攻击后为你提供{Block:diff()}点[gold]格挡[/gold]。",
+  "CALCIFY.description": "[gold]奥斯提[/gold]的攻击额外造成{CalcifyPower:diff()}点伤害，且每次攻击后为你提供{Block:diff()}点[gold]格挡[/gold]。\n每当你[gold]消耗[/gold]1张牌，[gold]召唤[/gold]{Summon:diff()}。",
   "GHOST_LANTERN.title": "冥灯",
   "GHOST_LANTERN.description": "获得[blue]4X{IfUpgraded:show:+4|}[/blue]点[gold]格挡[/gold]。{BlockReadout}\n接下来的[blue]X{IfUpgraded:show:+2|}[/blue]个回合{TurnReadout}里，你每回合抽到的前两张[gold]虚无[/gold]牌会各给予你{Energy:energyIcons()}。",
   "DRAG.title": "拖拽",
@@ -103,7 +103,7 @@
   "GRAVE_FRIEND.description": "从你的[gold]抽牌堆[/gold]中选择一张耗能不高于此牌的牌加入你的[gold]手牌[/gold]，其耗能减少{Energy:energyIcons()}。",
   "GRAVE_FRIEND.selectionScreenPrompt": "选择一张牌。",
   "SOUL_BARRIER.title": "灵魂屏障",
-  "SOUL_BARRIER.description": "获得{Block:diff()}点[gold]格挡[/gold]。\n从你的[gold]抽牌堆[/gold]中选择至多3张[gold]灵魂[/gold]加入你的[gold]手牌[/gold]，然后为[gold]手牌[/gold]中的所有[gold]灵魂[/gold]附魔[gold]飘荡[/gold]。",
+  "SOUL_BARRIER.description": "获得{Block:diff()}点[gold]格挡[/gold]。\n从你的[gold]抽牌堆[/gold]中拿取[gold]灵魂[/gold]填满[gold]手牌[/gold]，然后为它们附魔[gold]飘荡[/gold]。\n获得1层[gold]残影[/gold]。",
   "SOUL_BARRIER.selectionScreenPrompt": "选择至多3张灵魂。",
   "RIVER_OF_OBLIVION.title": "相忘于川",
   "RIVER_OF_OBLIVION.description": "[gold]奥斯提[/gold]优先为你承受所有的[gold]灾厄[/gold]与非攻击伤害。",
@@ -124,5 +124,10 @@
   "WAVERING.title": "飘摇不定",
   "WAVERING.description": "丢弃2张牌。\n随机选择[gold]手牌[/gold]中的一张[gold]虚无[/gold]卡牌，使其在你下次打出它之前耗能减少{Energy:energyIcons()}。",
   "WAVERING.selectionScreenPrompt": "选择2张牌丢弃。",
-  "SPLASH.description": "[gold]召唤[/gold]1。\n获得{Stars:starIcons()}。\n从3张其他角色的{IfUpgraded:show:[gold]升级过的[/gold]}攻击牌中选择1张加入你的[gold]手牌[/gold]。这张牌在本回合免费打出。"
+  "SPLASH.description": "[gold]召唤[/gold]1。\n获得{Stars:starIcons()}。\n从3张其他角色的{IfUpgraded:show:[gold]升级过的[/gold]}攻击牌中选择1张加入你的[gold]手牌[/gold]。这张牌在本回合免费打出。",
+  "WORLDS_APART.title": "阴阳两隔",
+  "WORLDS_APART.description": "只有当你[gold]手牌[/gold]数与上回合[gold]消耗[/gold]的牌数相等时才能打出。\n对所有敌人造成{Damage:diff()}点伤害，然后给予它们{DoomPower:diff()}层[gold]灾厄[/gold]{Times}次。{ExhaustedReadout}",
+  "RESHAPE.title": "重塑",
+  "RESHAPE.description": "造成{Damage:diff()}点伤害3次，[gold]消耗[/gold]1张手牌，获得等同于该牌与本牌耗能差值的{Energy:energyIcons()}。",
+  "RESHAPE.selectionScreenPrompt": "选择一张牌消耗。"
 }

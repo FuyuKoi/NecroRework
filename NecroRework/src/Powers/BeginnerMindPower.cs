@@ -1,4 +1,5 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
@@ -6,13 +7,15 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.ValueProps;
 
 namespace NecroRework.Powers;
 
 /// <summary>
-/// 初心：每回合开始时，把上回合最先被动消耗的 3 张虚无牌放回手牌，并获得 6 点格挡。
+/// 初心：每回合开始时，把上回合最先被动消耗的 3 张虚无牌放回手牌，并获得 5 点格挡。
+/// 可叠加：每多一层就多捞 3 张，格挡也多 5 点。
 /// </summary>
 public sealed class BeginnerMindPower : PowerModel
 {
@@ -21,7 +24,23 @@ public sealed class BeginnerMindPower : PowerModel
 
     public override PowerType Type => PowerType.Buff;
 
-    public override PowerStackType StackType => PowerStackType.Single;
+    /// <summary>
+    /// 侧栏说明里的数字（张数/格挡）随层数变化，所以手动注入，
+    /// 只改这里就能让描述跟着变，不用改 json 文本。
+    /// </summary>
+    public override LocString Description
+    {
+        get
+        {
+            int layers = Owner == null ? 1 : Math.Max(1, Amount);
+            LocString loc = new("powers", Id.Entry + ".description");
+            loc.Add("Recall", RecallCount * layers);
+            loc.Add("Block", BlockPerTurn * layers);
+            return loc;
+        }
+    }
+
+    public override PowerStackType StackType => PowerStackType.Counter;
 
     public override async Task AfterSideTurnStart(CombatSide side, IReadOnlyList<Creature> participants, ICombatState combatState)
     {
@@ -31,7 +50,8 @@ public sealed class BeginnerMindPower : PowerModel
         Player? player = me.Player;
         if (player == null) return;
 
-        List<CardModel> recall = PassiveExhaustLog.TakeLastTurn(player, RecallCount);
+        int layers = Math.Max(1, Amount);
+        List<CardModel> recall = PassiveExhaustLog.TakeLastTurn(player, RecallCount * layers);
 
         if (recall.Count > 0)
         {
@@ -47,6 +67,12 @@ public sealed class BeginnerMindPower : PowerModel
             Main.Log.Info($"[{Main.ModId}] 初心：上回合没有可回收的被动消耗虚无牌（{PassiveExhaustLog.Dump(player)}）");
         }
 
-        await CreatureCmd.GainBlock(me, BlockPerTurn, ValueProp.Move, null);
+        decimal block = BlockPerTurn * layers;
+        if (layers > 1)
+        {
+            Main.Log.Info($"[{Main.ModId}] 初心：{layers} 层，回收上限 {RecallCount * layers} 张，格挡 {block}");
+        }
+
+        await CreatureCmd.GainBlock(me, block, ValueProp.Move, null);
     }
 }

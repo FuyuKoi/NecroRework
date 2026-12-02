@@ -9,7 +9,7 @@ namespace NecroRework.Settings;
 /// </summary>
 [ModSettingsPage("NecroRework", ModDisplayName = "Fuyu的亡灵契约师重置", SortOrder = 100,
     Title = "Fuyu的亡灵契约师重置", Description = "骨妹的卡牌重制与新卡。所有开关默认开启，改动即时生效（少数需要重开一局战斗）。")]
-[ModSettingsSection("cards", Title = "卡牌", Description = "整体开关，决定这一局里看到的是哪一套卡。", SortOrder = 10)]
+[ModSettingsSection("player_cards", Title = "玩家方卡牌设置", Description = "对原版卡牌的改动与扩展，运行最重要的部分", SortOrder = 10, IsCollapsible = true, StartCollapsed = false)]
 [ModSettingsSection("combat", Title = "战斗机制", Description = "会影响打法的机制开关。", SortOrder = 20, IsCollapsible = true, StartCollapsed = true)]
 [ModSettingsSection("ui", Title = "界面", Description = "只影响显示，不影响平衡。", SortOrder = 30, IsCollapsible = true, StartCollapsed = true)]
 [ModSettingsSection("multiplayer", Title = "联机", Description = "多人局相关的兼容选项。", SortOrder = 40, IsCollapsible = true, StartCollapsed = true)]
@@ -17,28 +17,22 @@ namespace NecroRework.Settings;
 public static class NecroSettings
 {
     /// <summary>重置卡牌：开启时原版卡按本 mod 的重制数值/效果运行；关闭则原版卡完全保持原样。</summary>
-    [ModSettingsToggle("card_reworks", "cards", Order = 10,
+    [ModSettingsToggle("card_reworks", "player_cards", Order = 10,
         Label = "重置卡牌",
         Description = "开启：原版卡使用重制后的数值与效果。关闭：原版卡全部保持未改动状态（自制卡仍在，如果你没关「拓展卡牌」）。")]
     public static bool CardReworks { get; set; } = true;
 
     /// <summary>拓展卡牌：开启时 mod 新增的卡会进入亡灵契约师卡池。</summary>
-    [ModSettingsToggle("extra_cards", "cards", Order = 20,
+    [ModSettingsToggle("extra_cards", "player_cards", Order = 20,
         Label = "拓展卡牌",
         Description = "开启：mod 新增的卡牌会出现在卡牌奖励里。关闭：只有原版卡（已经在新卡上的存档不受影响）。")]
     public static bool ExtraCards { get; set; } = true;
 
     /// <summary>最高优先级：压过其他 mod 对骨妹原版卡的改动（别人新加的卡不受影响）。</summary>
-    [ModSettingsToggle("force_override", "cards", Order = 30,
+    [ModSettingsToggle("force_override", "player_cards", Order = 30,
         Label = "最高优先级（覆盖其他 mod 的原版卡改动）",
         Description = "开启：本 mod 对亡灵契约师原版卡的数值 / 效果 / 升级 / 关键词 / 费用会强制压过其他 mod 的同类改动；其他 mod 新增的卡完全不受影响。关闭：与其它 mod 平级竞争。修改后需重开游戏生效。")]
     public static bool ForceOverride { get; set; } = true;
-
-    /// <summary>多重侵蚀共存：默认雪藏（关闭）。关闭时仍会挡掉原版的「already afflicted」异常，只是不再叠第二层。</summary>
-    [ModSettingsToggle("multi_affliction", "cards", Order = 40,
-        Label = "多重侵蚀共存（实验功能）",
-        Description = "开启：同一张牌可以同时挂多个侵蚀（恶咒 + 魂缚 …），描述会把额外文字拼上。关闭（默认）：第二层侵蚀直接被忽略（不会崩，但也不会生效）。联机安全模式下无论开关如何都强制忽略。")]
-    public static bool MultiAffliction { get; set; } = false;
 
     /// <summary>奥斯提 50% 分摊：关闭后「为你而死」回到原版的全额吸收。</summary>
     [ModSettingsToggle("osty_split", "combat", Order = 10,

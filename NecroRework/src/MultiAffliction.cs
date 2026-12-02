@@ -21,6 +21,13 @@ namespace NecroRework;
 /// </summary>
 internal static class MultiAffliction
 {
+    /// <summary>
+    /// 多重侵蚀曾经是设置页里的实验开关，后来用户要求把那个选项去掉，所以这里固定为「不启用」。
+    /// 用 static readonly 而不是 const：const 会让下面 <c>if (!EnableMultiAffliction)</c> 变成常量条件，
+    /// 后面那段永远走不到的代码会报 CS0162。
+    /// </summary>
+    private static readonly bool EnableMultiAffliction = false;
+
     private static readonly Dictionary<CardModel, List<AfflictionModel>> Extras = new(ReferenceEqualityComparer.Instance);
 
     private static readonly AccessTools.FieldRef<CardModel, Action?> AfflictionChangedRef =
@@ -69,11 +76,11 @@ internal static class MultiAffliction
             if (__instance?.Affliction == null) return true; // 第一层照旧走原版
             if (affliction == null) return true;
 
-            // 「多重侵蚀共存」默认雪藏（设置页里是实验功能，默认关闭）。
+            // 「多重侵蚀共存」设置项已被移除（用户要求），永久雪藏。
             // 注意：这里仍然要拦下来 —— 否则原版 AfflictInternal 会抛
             // 「Attempted to afflict card … that was already afflicted!」把战斗卡死。
             // 雪藏状态下只做「静默忽略第二层」，不写侧表、不拼描述。
-            if (!NecroSettings.MultiAffliction)
+            if (!EnableMultiAffliction)
             {
                 Main.Log.Info($"[{Main.ModId}] 多折磨共存已雪藏：{__instance.Id} 已有 {__instance.Affliction.Id}，忽略 {affliction.Id}");
                 return false;

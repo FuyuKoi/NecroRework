@@ -63,6 +63,8 @@
     <None Include="continuation.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="wavering.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="cover.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="worlds_apart.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="reshape.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="turn_to_dust.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="reborn_anew.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="forsake.png" CopyToOutputDirectory="PreserveNewest" />
@@ -75,7 +77,14 @@
     <None Include="soul_gather.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fleeting_moment_icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="ghost_lantern_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="river_of_oblivion_icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="life_and_death_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="fleeting_life_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="doom_ward_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="beginner_mind_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="shared_fate_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="turn_to_dust_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="energy_carry_icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="mend.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fleeting_moment.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fleeting_life.png" CopyToOutputDirectory="PreserveNewest" />

@@ -1,30 +1,29 @@
 ﻿using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
-using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
 using NecroRework.Enchantments;
-using MegaCrit.Sts2.Core.HoverTips;
 
 namespace NecroRework.Cards;
 
 /// <summary>
 /// 灵魂屏障：3（2）费技能，虚无。
-/// 获得 20 点格挡；从抽牌堆选至多 3 张灵魂加入手牌；
-/// 然后给手牌里所有灵魂附魔「飘荡」。
+/// 获得 16 点格挡；从抽牌堆把灵魂一张张拿进手牌直到手牌填满；
+/// 然后为手牌里所有灵魂附魔「飘荡」；最后获得 1 层残影（格挡回合末不清空）。
 /// </summary>
 public sealed class SoulBarrier : CardModel
 {
-    /// <summary>最多能抓几张灵魂。</summary>
-    public const int MaxSouls = 3;
+    private const decimal BaseBlock = 16m;
 
-    private const decimal BaseBlock = 20m;
+    private const decimal BlurStacks = 1m;
 
     public SoulBarrier()
         : base(3, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
@@ -35,11 +34,12 @@ public sealed class SoulBarrier : CardModel
 
     public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Ethereal];
 
-    // 卡面写「飘荡」「灵魂」，挂附魔词条与灵魂卡牌展示。
+    // 卡面写「飘荡」「灵魂」「残影」，挂附魔词条、灵魂卡牌展示与残影说明。
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
     [
         .. HoverTipFactory.FromEnchantment<DriftEnchantment>(),
-        HoverTipFactory.FromCard<Soul>()
+        HoverTipFactory.FromCard<Soul>(),
+        HoverTipFactory.FromPower<BlurPower>((int)BlurStacks)
     ];
 
     protected override IEnumerable<DynamicVar> CanonicalVars => [new BlockVar(BaseBlock, ValueProp.Move)];
@@ -49,18 +49,20 @@ public sealed class SoulBarrier : CardModel
         await CreatureCmd.TriggerAnim(Owner.Creature, "Cast", Owner.Character.CastAnimDelay);
         await CreatureCmd.GainBlock(Owner.Creature, DynamicVars.Block, cardPlay);
 
-        var prefs = new CardSelectorPrefs(SelectionScreenPrompt, 0, MaxSouls);
+        // 从抽牌堆把灵魂拿进手牌，直到手牌填满（10 张上限）。
+        List<CardModel> soulsInDraw = PileType.Draw.GetPile(Owner).Cards
+            .Where(c => c is Soul)
+            .ToList();
 
-        var souls = (await CardSelectCmd.FromCombatPile(
-            choiceContext, PileType.Draw.GetPile(Owner), Owner, prefs,
-            c => c is Soul)).ToList();
-
-        foreach (CardModel soul in souls)
+        foreach (CardModel soul in soulsInDraw)
         {
+            int inHand = PileType.Hand.GetPile(Owner).Cards.Count;
+            if (inHand >= CardPile.MaxCardsInHand) break;
+
             await CardPileCmd.Add(soul, PileType.Hand);
         }
 
-        // 手牌里所有灵魂都附魔飘荡
+        // 手牌里所有灵魂都附魔飘荡（刚拿进来的也在内）。
         foreach (CardModel card in PileType.Hand.GetPile(Owner).Cards.ToList())
         {
             if (card is not Soul) continue;
@@ -68,6 +70,8 @@ public sealed class SoulBarrier : CardModel
 
             CardCmd.Enchant(ModelDb.Enchantment<DriftEnchantment>().ToMutable(), card, 1m);
         }
+
+        await PowerCmd.Apply<BlurPower>(choiceContext, Owner.Creature, BlurStacks, Owner.Creature, this, false);
     }
 
     protected override void OnUpgrade()

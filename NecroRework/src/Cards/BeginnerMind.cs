@@ -42,10 +42,8 @@ public sealed class BeginnerMind : CardModel
     {
         await CreatureCmd.TriggerAnim(Owner.Creature, "PowerUp", Owner.Character.PowerUpAnimDelay);
 
-        if (Owner.Creature.GetPower<BeginnerMindPower>() == null)
-        {
-            await PowerCmd.Apply<BeginnerMindPower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
-        }
+        // 每次都叠一层：能力是 Counter，N 层就每回合多捞 3N 张、多 5N 点格挡。
+        await PowerCmd.Apply<BeginnerMindPower>(choiceContext, Owner.Creature, 1m, Owner.Creature, this);
 
         var retrievals = new List<CardModel>(RetrievalCount);
         for (int i = 0; i < RetrievalCount; i++)

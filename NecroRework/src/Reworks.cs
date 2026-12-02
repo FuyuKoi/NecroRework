@@ -352,10 +352,11 @@ internal static class Reworks
         },
         [typeof(Calcify)] = (CardModel _) =>
         {
-            return new DynamicVar[2]
+            return new DynamicVar[3]
             {
                 (DynamicVar)new PowerVar<CalcifyPower>(3m),
-                (DynamicVar)new BlockVar(3m, (ValueProp)4)
+                (DynamicVar)new BlockVar(3m, (ValueProp)4),
+                (DynamicVar)new SummonVar(2m)
             };
         },
         [typeof(Cleanse)] = (CardModel _) =>
@@ -749,6 +750,7 @@ internal static class Reworks
             await CreatureCmd.TriggerAnim(card.Owner.Creature, "PowerUp", card.Owner.Character.PowerUpAnimDelay);
             await PowerCmd.Apply<CalcifyPower>(ctx, card.Owner.Creature, card.DynamicVars["CalcifyPower"].BaseValue, card.Owner.Creature, card, false);
             CalcifyGuard.Add(card.Owner.Creature, ((DynamicVar)card.DynamicVars.Block).BaseValue);
+            CalcifyGuard.AddSummon(card.Owner.Creature, ((DynamicVar)card.DynamicVars.Summon).BaseValue);
         },
         [typeof(Cleanse)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
         {
@@ -1018,7 +1020,7 @@ internal static class Reworks
                 await PowerCmd.Apply<StrengthPower>(ctx, card.Owner.Creature, -card.DynamicVars["PlayerStrengthLoss"].BaseValue, card.Owner.Creature, card, false);
                 await PowerCmd.Apply<StrengthPower>(ctx, target, -card.DynamicVars["EnemyStrengthLoss"].BaseValue, card.Owner.Creature, card, false);
                 // 每次都叠一层（能力是 Counter）：叠 2 层时敌人涨 1 点力量，奥斯提拿 2 点。
-                await PowerCmd.Apply<SharedFatePower>(ctx, card.Owner.Creature, 1m, card.Owner.Creature, card, false);
+                await PowerCmd.Apply<OstySharedFatePower>(ctx, card.Owner.Creature, 1m, card.Owner.Creature, card, false);
             }
         },
         [typeof(CallOfTheVoid)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
@@ -1344,14 +1346,23 @@ internal static class Reworks
         [typeof(SoulStorm)] = (CardModel card) =>
         {
             ((DynamicVar)card.DynamicVars.ExtraDamage).UpgradeValueBy(1m);
+            // 升级后 0 费（其它数值不动）。
+            card.EnergyCost.UpgradeBy(-1);
         },
         [typeof(Haunt)] = (CardModel _) =>
         {
+        },
+        // 负能量脉冲：格挡 9 → 12（原版升级只 +1），灾厄仍按原版 +4。
+        [typeof(NegativePulse)] = (CardModel card) =>
+        {
+            ((DynamicVar)card.DynamicVars.Block).UpgradeValueBy(3m);
+            card.DynamicVars.Doom.UpgradeValueBy(4m);
         },
         [typeof(Calcify)] = (CardModel card) =>
         {
             card.DynamicVars["CalcifyPower"].UpgradeValueBy(2m);
             ((DynamicVar)card.DynamicVars.Block).UpgradeValueBy(1m);
+            ((DynamicVar)card.DynamicVars.Summon).UpgradeValueBy(1m);
         },
         [typeof(Cleanse)] = (CardModel card) =>
         {
@@ -1435,7 +1446,9 @@ internal static class Reworks
         [typeof(Seance)] = 0,
         [typeof(Shroud)] = 1,
         [typeof(Reanimate)] = 2,
-        [typeof(SentryMode)] = 1
+        [typeof(SentryMode)] = 1,
+        // 钙化：原版 1 费 → 2 费（改强了，加一费）。
+        [typeof(Calcify)] = 2
     };
 
     public static readonly Dictionary<Type, Func<CardModel, IEnumerable<IHoverTip>>> Tips = new Dictionary<Type, Func<CardModel, IEnumerable<IHoverTip>>>
@@ -1695,10 +1708,18 @@ internal static class Reworks
         {
             return 0;
         }
+        // 消耗牌堆里：灵魂各算 1 张；附魔了飘荡的牌算 1 张；
+        // 既是灵魂又带飘荡的（双重亡灵）算 2 张。
         int num = 0;
         foreach (CardModel card2 in val.Cards)
         {
-            if (card2 is Soul || card2.Enchantment is DriftEnchantment)
+            bool isSoul = card2 is Soul;
+            bool isDrift = card2.Enchantment is DriftEnchantment;
+            if (isSoul && isDrift)
+            {
+                num += 2;
+            }
+            else if (isSoul || isDrift)
             {
                 num++;
             }

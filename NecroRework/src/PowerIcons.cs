@@ -1,4 +1,4 @@
-﻿using Godot;
+using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -24,7 +24,14 @@ internal static class PowerIcons
     private const string PullFromBelowIconFile = "pull_from_below_icon.png";
     private const string FleetingMomentIconFile = "fleeting_moment_icon.png";
     private const string GhostLanternIconFile = "ghost_lantern_icon.png";
+    private const string RiverOfOblivionIconFile = "river_of_oblivion_icon.png";
     private const string LifeAndDeathIconFile = "life_and_death_icon.png";
+    private const string DoomWardIconFile = "doom_ward_icon.png";
+    private const string BeginnerMindIconFile = "beginner_mind_icon.png";
+    private const string SharedFateIconFile = "shared_fate_icon.png";
+    private const string FleetingLifeIconFile = "fleeting_life_icon.png";
+    private const string TurnToDustIconFile = "turn_to_dust_icon.png";
+    private const string EnergyCarryIconFile = "energy_carry_icon.png";
 
     private static Texture2D? _dieForYouIcon;
     private static bool _dieForYouIconTried;
@@ -42,8 +49,22 @@ internal static class PowerIcons
     private static bool _fleetingMomentIconTried;
     private static Texture2D? _ghostLanternIcon;
     private static bool _ghostLanternIconTried;
+    private static Texture2D? _riverOfOblivionIcon;
+    private static bool _riverOfOblivionIconTried;
     private static Texture2D? _lifeAndDeathIcon;
     private static bool _lifeAndDeathIconTried;
+    private static Texture2D? _doomWardIcon;
+    private static Texture2D? _beginnerMindIcon;
+    private static Texture2D? _sharedFateIcon;
+    private static bool _doomWardIconTried;
+    private static bool _beginnerMindIconTried;
+    private static bool _sharedFateIconTried;
+    private static Texture2D? _fleetingLifeIcon;
+    private static bool _fleetingLifeIconTried;
+    private static Texture2D? _turnToDustIcon;
+    private static bool _turnToDustIconTried;
+    private static Texture2D? _energyCarryIcon;
+    private static bool _energyCarryIconTried;
 
     public static void Install(Harmony harmony)
     {
@@ -150,12 +171,13 @@ internal static class PowerIcons
         CountdownReworkPower => ModelDb.Power<CountdownPower>(),
         GhostLanternPower => ModelDb.Power<SpiritOfAshPower>(),
         LifeAndDeathPower => ModelDb.Power<DoomPower>(),
+        FleetingLifePower => ModelDb.Power<IntangiblePower>(),
+        TurnToDustPower => ModelDb.Power<BarricadePower>(),
         CaptureSpiritStrengthDownPower => ModelDb.Power<MonarchsGazeStrengthDownPower>(),
-        SharedFatePower => ModelDb.Power<StrengthPower>(),
+        OstySharedFatePower => ModelDb.Power<StrengthPower>(),
         BeginnerMindPower => ModelDb.Power<CallOfTheVoidPower>(),
         DevourLifeReworkPower => ModelDb.Power<DevourLifePower>(),
         SpiritOfAshReworkPower => ModelDb.Power<SpiritOfAshPower>(),
-        FleetingLifePower => ModelDb.Power<IntangiblePower>(),
         NecroMasteryGuardPower => ModelDb.Power<NecroMasteryPower>(),
         ReanimateWardPower => ModelDb.Power<IntangiblePower>(),
         SoulGatherPower => ModelDb.Power<ChainsOfBindingPower>(),
@@ -184,10 +206,24 @@ internal static class PowerIcons
 
             case SicEmCounterPower:
                 return LoadCustomIcon(SicEmCounterIconFile, ref _sicEmCounterIcon, ref _sicEmCounterIconTried, "紧追不放计数器");
+            case RiverOfOblivionPower:
+                return LoadCustomIcon(RiverOfOblivionIconFile, ref _riverOfOblivionIcon, ref _riverOfOblivionIconTried, "相忘于川");
             case GhostLanternPower:
                 return LoadCustomIcon(GhostLanternIconFile, ref _ghostLanternIcon, ref _ghostLanternIconTried, "冥灯");
             case LifeAndDeathPower:
                 return LoadCustomIcon(LifeAndDeathIconFile, ref _lifeAndDeathIcon, ref _lifeAndDeathIconTried, "生与死");
+            case FleetingLifePower:
+                return LoadCustomIcon(FleetingLifeIconFile, ref _fleetingLifeIcon, ref _fleetingLifeIconTried, "此生渺渺");
+            case TurnToDustPower:
+                return LoadCustomIcon(TurnToDustIconFile, ref _turnToDustIcon, ref _turnToDustIconTried, "化作尘泥");
+            case DoomWardPower:
+                return LoadCustomIcon(DoomWardIconFile, ref _doomWardIcon, ref _doomWardIconTried, "灾厄免疫");
+            case BeginnerMindPower:
+                return LoadCustomIcon(BeginnerMindIconFile, ref _beginnerMindIcon, ref _beginnerMindIconTried, "初心");
+            case OstySharedFatePower:
+                return LoadCustomIcon(SharedFateIconFile, ref _sharedFateIcon, ref _sharedFateIconTried, "命运同担");
+            case EnergyCarryPower:
+                return LoadCustomIcon(EnergyCarryIconFile, ref _energyCarryIcon, ref _energyCarryIconTried, "延续");
         }
 
         return VanillaPowerFor(power)?.Icon;
@@ -212,10 +248,24 @@ internal static class PowerIcons
 
             case SicEmCounterPower:
                 return LoadCustomIcon(SicEmCounterIconFile, ref _sicEmCounterIcon, ref _sicEmCounterIconTried, "紧追不放计数器");
+            case RiverOfOblivionPower:
+                return LoadCustomIcon(RiverOfOblivionIconFile, ref _riverOfOblivionIcon, ref _riverOfOblivionIconTried, "相忘于川");
             case GhostLanternPower:
                 return LoadCustomIcon(GhostLanternIconFile, ref _ghostLanternIcon, ref _ghostLanternIconTried, "冥灯");
             case LifeAndDeathPower:
                 return LoadCustomIcon(LifeAndDeathIconFile, ref _lifeAndDeathIcon, ref _lifeAndDeathIconTried, "生与死");
+            case FleetingLifePower:
+                return LoadCustomIcon(FleetingLifeIconFile, ref _fleetingLifeIcon, ref _fleetingLifeIconTried, "此生渺渺");
+            case TurnToDustPower:
+                return LoadCustomIcon(TurnToDustIconFile, ref _turnToDustIcon, ref _turnToDustIconTried, "化作尘泥");
+            case DoomWardPower:
+                return LoadCustomIcon(DoomWardIconFile, ref _doomWardIcon, ref _doomWardIconTried, "灾厄免疫");
+            case BeginnerMindPower:
+                return LoadCustomIcon(BeginnerMindIconFile, ref _beginnerMindIcon, ref _beginnerMindIconTried, "初心");
+            case OstySharedFatePower:
+                return LoadCustomIcon(SharedFateIconFile, ref _sharedFateIcon, ref _sharedFateIconTried, "命运同担");
+            case EnergyCarryPower:
+                return LoadCustomIcon(EnergyCarryIconFile, ref _energyCarryIcon, ref _energyCarryIconTried, "延续");
         }
 
         return VanillaPowerFor(power)?.BigIcon;
@@ -235,9 +285,6 @@ internal static class PowerIcons
                     break;
                 case SpilloverPower:
                     __result = ModelDb.Power<DoomPower>().PackedIconPath;
-                    break;
-                case EnergyCarryPower:
-                    __result = ModelDb.Power<EnergyNextTurnPower>().PackedIconPath;
                     break;
                 case PullFromBelowPower:
                     __result = ModelDb.Power<HauntPower>().PackedIconPath;
@@ -264,7 +311,7 @@ internal static class PowerIcons
                     // 沿用原版「临时减力量」那个能力的图标
                     __result = ModelDb.Power<MonarchsGazeStrengthDownPower>().PackedIconPath;
                     break;
-                case SharedFatePower:
+                case OstySharedFatePower:
                     // 命运同担同步的是力量，直接用「力量」的图标
                     __result = ModelDb.Power<StrengthPower>().PackedIconPath;
                     break;
@@ -366,15 +413,57 @@ internal static class PowerIcons
                 if (icon != null) __result = icon;
                 break;
             }
+            case RiverOfOblivionPower:
+            {
+                var icon = LoadCustomIcon(RiverOfOblivionIconFile, ref _riverOfOblivionIcon, ref _riverOfOblivionIconTried, "相忘于川");
+                if (icon != null) __result = icon;
+                break;
+            }
             case GhostLanternPower:
             {
                 var icon = LoadCustomIcon(GhostLanternIconFile, ref _ghostLanternIcon, ref _ghostLanternIconTried, "冥灯");
                 if (icon != null) __result = icon;
                 break;
             }
+            case DoomWardPower:
+            {
+                var icon = LoadCustomIcon(DoomWardIconFile, ref _doomWardIcon, ref _doomWardIconTried, "灾厄免疫");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case BeginnerMindPower:
+            {
+                var icon = LoadCustomIcon(BeginnerMindIconFile, ref _beginnerMindIcon, ref _beginnerMindIconTried, "初心");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case OstySharedFatePower:
+            {
+                var icon = LoadCustomIcon(SharedFateIconFile, ref _sharedFateIcon, ref _sharedFateIconTried, "命运同担");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case EnergyCarryPower:
+            {
+                var icon = LoadCustomIcon(EnergyCarryIconFile, ref _energyCarryIcon, ref _energyCarryIconTried, "延续");
+                if (icon != null) __result = icon;
+                break;
+            }
             case LifeAndDeathPower:
             {
                 var icon = LoadCustomIcon(LifeAndDeathIconFile, ref _lifeAndDeathIcon, ref _lifeAndDeathIconTried, "生与死");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case FleetingLifePower:
+            {
+                var icon = LoadCustomIcon(FleetingLifeIconFile, ref _fleetingLifeIcon, ref _fleetingLifeIconTried, "此生渺渺");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case TurnToDustPower:
+            {
+                var icon = LoadCustomIcon(TurnToDustIconFile, ref _turnToDustIcon, ref _turnToDustIconTried, "化作尘泥");
                 if (icon != null) __result = icon;
                 break;
             }
@@ -435,15 +524,57 @@ internal static class PowerIcons
                 if (icon != null) __result = icon;
                 break;
             }
+            case RiverOfOblivionPower:
+            {
+                var icon = LoadCustomIcon(RiverOfOblivionIconFile, ref _riverOfOblivionIcon, ref _riverOfOblivionIconTried, "相忘于川");
+                if (icon != null) __result = icon;
+                break;
+            }
             case GhostLanternPower:
             {
                 var icon = LoadCustomIcon(GhostLanternIconFile, ref _ghostLanternIcon, ref _ghostLanternIconTried, "冥灯");
                 if (icon != null) __result = icon;
                 break;
             }
+            case DoomWardPower:
+            {
+                var icon = LoadCustomIcon(DoomWardIconFile, ref _doomWardIcon, ref _doomWardIconTried, "灾厄免疫");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case BeginnerMindPower:
+            {
+                var icon = LoadCustomIcon(BeginnerMindIconFile, ref _beginnerMindIcon, ref _beginnerMindIconTried, "初心");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case OstySharedFatePower:
+            {
+                var icon = LoadCustomIcon(SharedFateIconFile, ref _sharedFateIcon, ref _sharedFateIconTried, "命运同担");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case EnergyCarryPower:
+            {
+                var icon = LoadCustomIcon(EnergyCarryIconFile, ref _energyCarryIcon, ref _energyCarryIconTried, "延续");
+                if (icon != null) __result = icon;
+                break;
+            }
             case LifeAndDeathPower:
             {
                 var icon = LoadCustomIcon(LifeAndDeathIconFile, ref _lifeAndDeathIcon, ref _lifeAndDeathIconTried, "生与死");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case FleetingLifePower:
+            {
+                var icon = LoadCustomIcon(FleetingLifeIconFile, ref _fleetingLifeIcon, ref _fleetingLifeIconTried, "此生渺渺");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case TurnToDustPower:
+            {
+                var icon = LoadCustomIcon(TurnToDustIconFile, ref _turnToDustIcon, ref _turnToDustIconTried, "化作尘泥");
                 if (icon != null) __result = icon;
                 break;
             }

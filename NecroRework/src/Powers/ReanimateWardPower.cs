@@ -70,16 +70,25 @@ public sealed class ReanimateWardPower : PowerModel
 
     private bool IsProtected(Creature creature)
     {
-        if (creature == Owner) return true;
+        if (ReferenceEquals(creature, Owner)) return true;
 
-        Creature? osty = Owner.Player?.Osty;
-        return osty != null && ReferenceEquals(creature, osty);
+        // 宠物（奥斯提）一起免疫：它的主人身上挂着护佑，它就一起挡住。
+        // 这段原来写死 Owner.Player?.Osty，导致「敌人版的骨妹」自己派出的奥斯提完全不免疫。
+        Creature? petOwner = creature.PetOwner?.Creature;
+        return petOwner != null && ReferenceEquals(petOwner, Owner);
     }
 
-    /// <summary>每个自己回合开始时扣 1 层；还有层数就继续护佑，层数用完才移除。</summary>
+    /// <summary>
+    /// 每个「持有者自己这边」的回合开始时扣 1 层；还有层数就继续护佑，层数用完才移除。
+    ///
+    /// 原来写死 <c>side != CombatSide.Player</c>：敌人（例如角色 Boss 的骨妹）自己打出这张牌时
+    /// 永远等不到「玩家方回合开始」这条分支，层数一直不掉 → 一直无敌。改成跟随持有者的阵营，
+    /// 玩家和敌人走同一套规则：打出的那一回合 + 下一个自己的回合之前都免疫，
+    /// 到下一个自己的回合开始时掉 1 层。
+    /// </summary>
     public override async Task AfterSideTurnStart(CombatSide side, IReadOnlyList<Creature> participants, ICombatState combatState)
     {
-        if (side != CombatSide.Player) return;
+        if (side != Owner.Side) return;
         if (!participants.Contains(Owner)) return;
 
         if (Amount > 1)

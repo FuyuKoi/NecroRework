@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using HarmonyLib;
@@ -34,6 +34,12 @@ internal static class PassiveExhaustLog
 
     private static readonly Dictionary<Player, List<Entry>> Log = new();
 
+    /// <summary>
+    /// 「某个回合一共消耗了多少张牌」——不分是不是虚无。
+    /// 阴阳两隔要用它跟手牌数比较，所以和上面那份「被动消耗的虚无牌」分开记。
+    /// </summary>
+    private static readonly Dictionary<Player, Dictionary<int, int>> TurnCounts = new();
+
     public static void Install(Harmony harmony)
     {
         // 记录点不在这里挂：回合结束时虚无牌自烧走的是 CardPileCmd.Add(..., PileType.Exhaust, ...)，
@@ -61,6 +67,7 @@ internal static class PassiveExhaustLog
         try
         {
             Log.Clear();
+            TurnCounts.Clear();
         }
         catch (System.Exception e)
         {
@@ -96,10 +103,64 @@ internal static class PassiveExhaustLog
 
             // 只留最近两个回合，避免长战斗里堆一堆失效引用
             list.RemoveAll(e => e.Turn < turn - 1);
+
+            // 钙化：每消耗一张牌召唤一份（这里就是「牌真的被消耗」的唯一公共口子）。
+            CalcifyGuard.SummonOnExhaust(card);
         }
         catch (System.Exception e)
         {
             Main.Log.Error($"[{Main.ModId}] 被动消耗记录失败: {e}");
+        }
+    }
+
+    /// <summary>
+    /// 由「进消耗堆」的 postfix 调用：牌真的落进消耗堆之后，给当前回合记一笔。
+    /// 任何来源的消耗（主动打出、回合末虚无自燃、我们自己的自动打出）都算。
+    /// </summary>
+    internal static void CountExhaust(CardModel card)
+    {
+        try
+        {
+            if (card?.Owner is not { } player) return;
+
+            int turn = player.PlayerCombatState?.TurnNumber ?? 0;
+            if (turn <= 0) return;
+
+            if (!TurnCounts.TryGetValue(player, out Dictionary<int, int>? map))
+            {
+                map = [];
+                TurnCounts[player] = map;
+            }
+
+            map[turn] = map.GetValueOrDefault(turn) + 1;
+
+            // 只留最近两个回合
+            foreach (int old in map.Keys.Where(k => k < turn - 1).ToList())
+            {
+                map.Remove(old);
+            }
+        }
+        catch (System.Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 消耗计数失败: {e.Message}");
+        }
+    }
+
+    /// <summary>上回合一共消耗了几张牌（没有记录时返回 0）。</summary>
+    internal static int ExhaustedLastTurn(Player player)
+    {
+        try
+        {
+            int turn = player.PlayerCombatState?.TurnNumber ?? 0;
+            if (turn <= 1) return 0;
+
+            return TurnCounts.TryGetValue(player, out Dictionary<int, int>? map)
+                ? map.GetValueOrDefault(turn - 1)
+                : 0;
+        }
+        catch
+        {
+            return 0;
         }
     }
 

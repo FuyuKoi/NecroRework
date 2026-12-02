@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.Json;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Localization;
@@ -66,9 +66,192 @@ internal static class LocOverrides
         {
             Main.Log.Error($"[{Main.ModId}] 本地化优先级补丁失败: {e}");
         }
+
+        try
+        {
+            Diagnose();
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 本地化诊断失败: {e}");
+        }
+
+        try
+        {
+            InstallResilience();
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 本地化自愈补丁失败: {e}");
+        }
     }
 
+    /// <summary>
+    /// 语言切换会整体重建 LocManager._tables（游戏在 mod 初始化之后才 SetLanguage），
+    /// 我们早先写进旧表的文本会随之丢失，于是自制卡显示成 cards.XXX.title 这种原始 key。
+    /// 这里在「切换语言」和「按名字取表」两处重新注入，保证任何时候表里都有我们的文本。
+    /// </summary>
+    private static void InstallResilience()
+    {
+        var harmony = new Harmony($"{Main.ModId}.locres");
+
+        var setLanguage = AccessTools.Method(typeof(LocManager), nameof(LocManager.SetLanguage), [typeof(string)]);
+        if (setLanguage != null)
+            harmony.Patch(setLanguage, postfix: new HarmonyMethod(typeof(LocOverrides), nameof(SetLanguagePostfix)));
+
+        var getTable = AccessTools.Method(typeof(LocManager), nameof(LocManager.GetTable), [typeof(string)]);
+        if (getTable != null)
+            harmony.Patch(getTable, postfix: new HarmonyMethod(typeof(LocOverrides), nameof(GetTablePostfix)));
+
+        var formatted = AccessTools.Method(typeof(LocString), nameof(LocString.GetFormattedText));
+        if (formatted != null)
+            harmony.Patch(formatted, postfix: new HarmonyMethod(typeof(LocOverrides), nameof(GetFormattedTextPostfix)));
+
+        Main.Log.Info($"[{Main.ModId}] 本地化自愈已挂载（语言切换/取表时重新注入）");
+    }
+
+    private static void SetLanguagePostfix()
+    {
+        try
+        {
+            Apply();
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 语言切换后重新注入失败: {e}");
+        }
+    }
+
+    /// <summary>取表时自检：拿到的表实例不是我们注入过的那个，说明表被整体换过，重新注入一次。</summary>
+    private static void GetTablePostfix(string name, LocTable __result)
+    {
+        if (_applying || __result == null) return;
+        if (name is not ("cards" or "powers" or "enchantments" or "relics")) return;
+
+        if (InjectedInto.TryGetValue(name, out var weak) && ReferenceEquals(weak.Target, __result)) return;
+
+        try
+        {
+            Apply();
+            Main.Log.Info($"[{Main.ModId}] 本地化自愈：{name} 表被重建，已重新注入");
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 本地化自愈注入失败: {e}");
+        }
+    }
+
+
+
+    /// <summary>兜底重入守卫。</summary>
+    private static bool _fixingText;
+
+    /// <summary>
+    /// 最后一道兜底：如果格式化结果里还残留「表名.key」这种原始 key（说明表里没有这个键），
+    /// 就把我们文件里的文本临时塞进表，再格式化一次——这样变量（{Damage:diff()} 之类）照样会被替换。
+    /// </summary>
+    private static void GetFormattedTextPostfix(LocString __instance, ref string __result)
+    {
+        if (_fixingText) return;
+        if (string.IsNullOrEmpty(__result)) return;
+
+        string tableName = __instance.LocTable;
+        string key = __instance.LocEntryKey;
+        if (string.IsNullOrEmpty(tableName) || string.IsNullOrEmpty(key)) return;
+        if (tableName is not ("cards" or "powers" or "enchantments" or "relics")) return;
+        if (!__result.Contains(tableName + "." + key, StringComparison.Ordinal)) return;
+
+        EnsurePreferred();
+        if (!Owned.TryGetValue(key, out var text) && !Runtime.TryGetValue(key, out text)) return;
+
+        try
+        {
+            var table = LocManager.Instance.GetTable(tableName);
+            if (Translations?.GetValue(table) is not Dictionary<string, string> dict) return;
+
+            dict[key] = text;
+            _fixingText = true;
+            try
+            {
+                __result = __instance.GetFormattedText();
+            }
+            finally
+            {
+                _fixingText = false;
+            }
+
+            Main.Log.Warn($"[{Main.ModId}] 文本兜底：{tableName}.{key} 原本显示原始 key，已用本地文本重排");
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 文本兜底失败 {tableName}.{key}: {e.Message}");
+        }
+    }
+
+    /// <summary>临时诊断：确认自制卡 key 在不在表里、GetRawText 到底返回什么。</summary>
+    private static void Diagnose()
+    {
+        var manager = LocManager.Instance;
+        if (manager == null)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 本地化诊断：LocManager.Instance 为空");
+            return;
+        }
+
+        Main.Log.Info($"[{Main.ModId}] 本地化诊断：语言={manager.Language}，Owned 之前是否已加载={_preferredLoaded}");
+
+        foreach (string tableName in new[] { "cards", "powers" })
+        {
+            try
+            {
+                LocTable table = manager.GetTable(tableName);
+                bool hasWorld = table.HasEntry("WORLD_APART.title");
+                bool hasSoul = table.HasEntry("SOUL_BARRIER.title");
+                string rawWorld = "（取不到）";
+                try { rawWorld = table.GetRawText("WORLD_APART.title"); }
+                catch (Exception e) { rawWorld = "抛异常：" + e.GetType().Name; }
+                Main.Log.Info($"[{Main.ModId}] 本地化诊断：表 {tableName} HasEntry(WORLD_APART.title)={hasWorld} HasEntry(SOUL_BARRIER.title)={hasSoul} GetRawText={rawWorld}");
+            }
+            catch (Exception e)
+            {
+                Main.Log.Error($"[{Main.ModId}] 本地化诊断：取表 {tableName} 失败: {e.Message}");
+            }
+        }
+
+        try
+        {
+            if (Owned.TryGetValue("WORLD_APART.title", out var own))
+                Main.Log.Info($"[{Main.ModId}] 本地化诊断：Owned 里有 WORLD_APART.title = {own}");
+            else
+                Main.Log.Warn($"[{Main.ModId}] 本地化诊断：Owned 里【没有】WORLD_APART.title（Owned 共 {Owned.Count} 条）");
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 本地化诊断：查 Owned 失败: {e.Message}");
+        }
+    }
+
+    /// <summary>注入过程中为 true，避免 GetTable 后置补丁重入。</summary>
+    private static bool _applying;
+
+    /// <summary>每张表「上次被我们注入过」的那个实例（语言切换会换新实例）。</summary>
+    private static readonly Dictionary<string, WeakReference> InjectedInto = new(StringComparer.Ordinal);
+
     private static void Apply()
+    {
+        if (_applying) return;
+        _applying = true;
+        try
+        {
+            ApplyCore();
+        }
+        finally
+        {
+            _applying = false;
+        }
+    }
+
+    private static void ApplyCore()
     {
         foreach (var lang in new[] { "zhs", "eng" })
         {
@@ -97,6 +280,7 @@ internal static class LocOverrides
                 foreach (var kv in map)
                     dict[kv.Key] = kv.Value;
 
+                InjectedInto[tableName] = new WeakReference(table);
                 Main.Log.Info($"[{Main.ModId}] 写入 {lang}/{tableName} 文本 {map.Count} 条");
             }
         }

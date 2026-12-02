@@ -34,6 +34,8 @@ internal static class CardArt
         [typeof(Continuation)] = "continuation.png",
         [typeof(Wavering)] = "wavering.png",
         [typeof(Cover)] = "cover.png",
+        [typeof(WorldsApart)] = "worlds_apart.png",
+        [typeof(Reshape)] = "reshape.png",
         [typeof(TurnToDust)] = "turn_to_dust.png",
         [typeof(RebornAnew)] = "reborn_anew.png",
         [typeof(Forsake)] = "forsake.png",

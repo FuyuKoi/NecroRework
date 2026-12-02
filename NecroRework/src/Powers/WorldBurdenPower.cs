@@ -1,4 +1,4 @@
-using System.Threading.Tasks;
+﻿using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
@@ -8,8 +8,11 @@ using MegaCrit.Sts2.Core.ValueProps;
 namespace NecroRework.Powers;
 
 /// <summary>
-/// 负世（多人专属）的持续效果：其他玩家身上未被格挡的伤害（含攻击与非攻击）
-/// 全部改由你的奥斯提承受。你自己那份仍然走「为你而死」的 50% 分摊。
+/// 负世（多人专属）的持续效果：**所有玩家**（含你自己）受到的伤害全部改由你的奥斯提承受。
+///  · 非攻击伤害（灾厄、中毒等 debuff 掉血）：在扣格挡之前整笔转给奥斯提；
+///  · 攻击伤害：照常先扣格挡，剩下的未被格挡部分整笔转给奥斯提（等同「吸引仇恨」的全额吸收，
+///    但覆盖全体玩家）。
+/// 你自己那份也因此不再走「为你而死」的 50% 分摊。
 /// </summary>
 public sealed class WorldBurdenPower : PowerModel
 {
@@ -19,18 +22,36 @@ public sealed class WorldBurdenPower : PowerModel
 
     public override bool ShouldPlayVfx => false;
 
+    /// <summary>非攻击伤害：扣格挡之前就整笔转给奥斯提（玩家自己的格挡因此挡不到这些伤害）。</summary>
+    public override Creature? ModifyPreBlockDamageTarget(Creature originalTarget, Creature? target, decimal amount,
+        ValueProp props, Creature? dealer)
+    {
+        if (props.IsPoweredAttack()) return target;
+
+        // 只处理「玩家角色」受的伤害：宠物、召唤物不在此列
+        Creature? victim = originalTarget.Player != null ? originalTarget : (target?.Player != null ? target : null);
+        if (victim == null) return target;
+
+        return Absorber(victim) ?? target;
+    }
+
+    /// <summary>攻击伤害：照常先扣格挡，剩下的未被格挡部分整笔转给奥斯提。</summary>
     public override Creature ModifyUnblockedDamageTarget(Creature target, decimal amount, ValueProp props,
         Creature? dealer)
     {
-        Player? owner = Owner.Player;
-        if (owner == null) return target;
-        if (owner.Osty is not { IsAlive: true } osty) return target;
-
-        // 自己那份交给「为你而死」，这里只接别人的
-        if (target == owner.Creature) return target;
-
-        // 只处理玩家角色（宠物、召唤物不在此列）
         if (target.Player == null) return target;
+
+        return Absorber(target) ?? target;
+    }
+
+    /// <summary>该由哪个奥斯提承受；不该接（无奥斯提 / 已经是奥斯提 / 宠物）时返回 null。</summary>
+    private Creature? Absorber(Creature victim)
+    {
+        Player? owner = Owner.Player;
+        if (owner?.Osty is not { IsAlive: true } osty) return null;
+
+        // 奥斯提自己受的伤不再转发（否则会套娃）
+        if (ReferenceEquals(victim, osty)) return null;
 
         return osty;
     }

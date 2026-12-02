@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
@@ -118,6 +118,8 @@ internal static class PatchInstaller
         }
 
         // 下面每一项都独立兜异常：任何一项挂载失败，都不能连累后面的功能。
+        // 撞 ID 兜底：别的 mod 和我们（或彼此）用了同一个模型 ID 时，跳过重复的那个而不是崩在启动画面
+        Safe("撞 ID 兜底", () => ModelConflictGuard.Install(harmony));
         // 自制能力的图标重定向 + 为你而死的自定义图标
         Safe("能力图标", () => PowerIcons.Install(harmony));
         // 奥斯提血条 75% 不透明度
@@ -162,6 +164,7 @@ internal static class PatchInstaller
 
         // 钙化：奥斯提每次攻击后给玩家格挡
         Safe("钙化格挡", () => CalcifyGuard.Install(harmony));
+        Safe("钙化说明", () => CalcifyPowerText.Install(harmony));
 
         // 升华：抽牌加费 + 耗能变化折算伤害
         Safe("升华记账", () => SublimationTracker.Install(harmony));

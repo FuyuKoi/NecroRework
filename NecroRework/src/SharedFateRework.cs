@@ -16,7 +16,7 @@ namespace NecroRework;
 
 /// <summary>
 /// 命运同担：除原有的「你与目标各失去若干力量」外，打出后获得一层
-/// <see cref="SharedFatePower"/>，本场战斗中任何敌人获得力量时奥斯提也获得等量力量。
+/// <see cref="OstySharedFatePower"/>，本场战斗中任何敌人获得力量时奥斯提也获得等量力量。
 /// </summary>
 internal static class SharedFateRework
 {
@@ -51,7 +51,7 @@ internal static class SharedFateRework
             {
                 Creature? creature = player.Creature;
                 if (creature == null || !creature.IsAlive) continue;
-                SharedFatePower? fate = creature.GetPower<SharedFatePower>();
+                OstySharedFatePower? fate = creature.GetPower<OstySharedFatePower>();
                 if (fate == null) continue;
 
                 Creature? osty = player.Osty;

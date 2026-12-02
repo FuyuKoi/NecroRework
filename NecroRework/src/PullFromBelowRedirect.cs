@@ -1,4 +1,4 @@
-using HarmonyLib;
+﻿using HarmonyLib;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -41,6 +41,20 @@ internal static class PullFromBelowRedirect
     /// </summary>
     private static readonly HashSet<CardModel> PlayingCards = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>
+    /// 回合结束期间 CardPileCmd.Add 一律返回失败（引擎的 IsEnding 守卫），
+    /// 这时自动打出的牌会停在 Play 堆 —— 先记下来，下个自己回合开始再补搬进弃牌堆。
+    /// </summary>
+    private static readonly List<CardModel> PendingPileFix = new();
+
+    /// <summary>
+    /// 本回合已经被亡魂牵引「自动打出」过的牌。
+    /// 一张牌被打出去之后应该已经离开手牌；如果它又出现在手牌里（引擎回合末的烧牌循环快照、
+    /// 或别的 mod 把它退回手牌），再拦一次就会让玩家看到「同一张牌连续打出两次」。
+    /// 所以同一张牌牌同一回合最多只打一次，第二次直接放回弃牌堆。
+    /// </summary>
+    private static readonly HashSet<CardModel> RedirectedThisTurn = new(ReferenceEqualityComparer.Instance);
+
     public static void Install(Harmony harmony)
     {
         try
@@ -68,13 +82,24 @@ internal static class PullFromBelowRedirect
 
             Main.Log.Info($"[{Main.ModId}] 亡魂牵引已挂载：被动消耗虚无牌时改为自动打出");
 
+            // 回合结束时打出的牌没法立刻落进弃牌堆（见 PendingPileFix 的注释），
+            // 在下个自己回合开始时补一次搬运。
+            var afterSideTurnStart = AccessTools.Method(typeof(Hook), nameof(Hook.AfterSideTurnStart));
+            if (afterSideTurnStart != null)
+            {
+                harmony.Patch(afterSideTurnStart,
+                    postfix: new HarmonyMethod(typeof(PullFromBelowRedirect), nameof(AfterSideTurnStartPostfix)));
+            }
+
             // 真正的拦截点：所有「把牌塞进消耗堆」的路径最后都走 CardPileCmd.Add(..., PileType.Exhaust, ...)，
             // 包括回合结束时虚无牌自烧（实测它不经过 CardCmd.Exhaust）。
             var pileAdd = AccessTools.Method(typeof(CardPileCmd), "Add",
                 new[] { typeof(CardModel), typeof(PileType), typeof(CardPilePosition), typeof(AbstractModel), typeof(bool) });
             if (pileAdd != null)
             {
-                harmony.Patch(pileAdd, prefix: new HarmonyMethod(typeof(PullFromBelowRedirect), nameof(ExhaustAddPrefix)));
+                harmony.Patch(pileAdd,
+                    prefix: new HarmonyMethod(typeof(PullFromBelowRedirect), nameof(ExhaustAddPrefix)),
+                    postfix: new HarmonyMethod(typeof(PullFromBelowRedirect), nameof(ExhaustAddPostfix)));
                 Main.Log.Info($"[{Main.ModId}] 亡魂牵引：已在 CardPileCmd.Add 的消耗分支上挂载拦截");
             }
             else
@@ -248,6 +273,25 @@ internal static class PullFromBelowRedirect
     /// 原先挂在 CardCmd.Exhaust 上，但回合结束时虚无牌自烧不经过它（直接走 CardPileCmd.Add），
     /// 所以统一挪到这个漏斗里；同时又必须排除「被亡魂牵引改成自动打出」的牌——它们没被消耗。
     /// </summary>
+    /// <summary>
+    /// 牌真的落进消耗堆之后的统一登记点：给「本回合消耗了几张」记一笔（阴阳两隔要用）。
+    /// 只认「落完之后确实在消耗堆里」的，被亡魂牵引改去自动打出的牌不算。
+    /// </summary>
+    private static void ExhaustAddPostfix(CardModel card, PileType newPileType)
+    {
+        try
+        {
+            if (newPileType != PileType.Exhaust) return;
+            if (card?.Pile?.Type != PileType.Exhaust) return;
+
+            PassiveExhaustLog.CountExhaust(card);
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 消耗计数回调失败（已忽略）：{e.Message}");
+        }
+    }
+
     private static void GrantDriftIfConsumed(CardModel card)
     {
         if (card.Enchantment is Enchantments.DriftEnchantment && card.Pile?.Type != PileType.Exhaust)
@@ -371,6 +415,65 @@ internal static class PullFromBelowRedirect
         await card.OnPlayWrapper(ctx, target, isAutoPlay: true, resources);
     }
 
+    /// <summary>玩家回合开始 → 把上一回合结束阶段没法搬走的牌补进弃牌堆。</summary>
+    private static void AfterSideTurnStartPostfix(CombatSide side, ref Task __result)
+    {
+        if (side != CombatSide.Player) return;
+
+        // 新回合开始：清掉「本回合已打出过」的记录，同时把上一回合结束阶段
+        // 没法搬走的牌补进弃牌堆。
+        RedirectedThisTurn.Clear();
+
+        if (PendingPileFix.Count == 0) return;
+        __result = FlushAfterAsync(__result);
+    }
+
+    private static async Task FlushAfterAsync(Task previous)
+    {
+        await previous;
+        await FlushPendingPileFixAsync();
+    }
+
+    private static async Task FlushPendingPileFixAsync()
+    {
+        if (PendingPileFix.Count == 0) return;
+
+        var pending = PendingPileFix.ToArray();
+        PendingPileFix.Clear();
+
+        foreach (CardModel card in pending)
+        {
+            try
+            {
+                if (card == null || card.Owner == null) continue;
+
+                if (card.HasBeenRemovedFromState)
+                {
+                    continue;
+                }
+
+                if (card.Type == CardType.Power)
+                {
+                    await CardPileCmd.RemoveFromCombat(card);
+                    Main.Log.Info($"[{Main.ModId}] 亡魂牵引：{card.Id}（能力牌）已按原版离场");
+                    continue;
+                }
+
+                var pile = card.Pile?.Type;
+                if (pile == PileType.Discard) continue;
+
+                var moved = await CardPileCmd.Add(card, PileType.Discard, CardPilePosition.Bottom);
+                Main.Log.Info(moved.success
+                    ? $"[{Main.ModId}] 亡魂牵引：{card.Id} 已补放进弃牌堆（原牌堆 {pile?.ToString() ?? "无"}）"
+                    : $"[{Main.ModId}] 亡魂牵引：{card.Id} 补放进弃牌堆失败（原牌堆 {pile?.ToString() ?? "无"}）");
+            }
+            catch (Exception e)
+            {
+                Main.Log.Error($"[{Main.ModId}] 亡魂牵引：补搬运 {card?.Id} 时出错: {e}");
+            }
+        }
+    }
+
     /// <summary>
     /// 自动打出结束后，保证技能/攻击牌落在弃牌堆里。
     /// 能力牌不在此列：它和手动打出时一样只生效、不留在任何牌堆里。
@@ -387,6 +490,15 @@ internal static class PullFromBelowRedirect
 
             var pile = card.Pile?.Type;
             Main.Log.Info($"[{Main.ModId}] 亡魂牵引：{card.Id} 自动打出结束，牌堆 = {pile?.ToString() ?? "无"}");
+
+            // 回合结束期间引擎不允许往战斗牌堆里加牌（IsEnding 守卫会让 success = false），
+            // 牌就会卡在 Play 堆、下一回合又被当成虚无牌拦一次（玩家看到的「反复打出」）。
+            if (CombatManager.Instance.IsEnding)
+            {
+                if (!PendingPileFix.Contains(card)) PendingPileFix.Add(card);
+                Main.Log.Info($"[{Main.ModId}] 亡魂牵引：{card.Id} 在回合结束阶段打出，下个自己回合开始时补放进弃牌堆");
+                return;
+            }
 
             if (pile == PileType.Discard)
             {
@@ -408,7 +520,7 @@ internal static class PullFromBelowRedirect
             var result = await CardPileCmd.Add(card, PileType.Discard, CardPilePosition.Bottom);
             if (!result.success)
             {
-                Main.Log.Warn($"[{Main.ModId}] 亡魂牵引：{card.Id} 放回弃牌堆失败（牌已被移出战斗？）");
+                Main.Log.Warn($"[{Main.ModId}] 亡魂牵引：{card.Id} 放回弃牌堆失败（牌堆 {pile?.ToString() ?? "无"}，已移除={card.HasBeenRemovedFromState}，还在战斗里={card.IsInCombat}）");
             }
         }
         catch (Exception e)
@@ -419,6 +531,14 @@ internal static class PullFromBelowRedirect
 
     private static async Task<CardPileAddResult?> Redirect(CardModel card, PullFromBelowPower power)
     {
+        // 同一张牌同一回合只打一次（防「连续打出两次」）。
+        if (!RedirectedThisTurn.Add(card))
+        {
+            Main.Log.Warn($"[{Main.ModId}] 亡魂牵引：{card.Id} 本回合已经被打出过一次，这次不再重复打出（直接放回弃牌堆）");
+            await EnsureInDiscard(card);
+            return null;
+        }
+
         _busy = true;
         CurrentCard = card;
         try
@@ -437,28 +557,13 @@ internal static class PullFromBelowRedirect
                 return null;
             }
 
-            _expectCard = card;
-            _expectCardPlayed = false;
-            await CardCmd.AutoPlay(new ThrowingPlayerChoiceContext(), card, null);
-            bool played = _expectCardPlayed;
-            _expectCard = null;
-
-            // 别的 mod（RitsuLib / BaseLib 都给 CardCmd.AutoPlay 挂了前缀）可能把这一发跳过。
-            // 单人局：自己按「打出这张牌」的最小流程再走一遍，保证亡魂牵引不依赖 AutoPlay。
-            // 联机：只走引擎官方的 AutoPlay 路径；一旦它被跳过，就按原版语义直接进消耗堆，
-            //       绝不在这里做只有本机执行的「自建打出」，否则两台机器会各算各的。
-            if (!played || card.Pile?.Type == PileType.Play)
-            {
-                if (MultiplayerMode.IsMultiplayer(card))
-                {
-                    Main.Log.Warn($"[{Main.ModId}] 亡魂牵引（联机安全模式）：{card.Id} 的 CardCmd.AutoPlay 被跳过，按原版语义放进消耗堆");
-                    await CardPileCmd.Add(card, PileType.Exhaust, CardPilePosition.Bottom);
-                    return null;
-                }
-
-                Main.Log.Warn($"[{Main.ModId}] 亡魂牵引：{card.Id} 的 CardCmd.AutoPlay 被别的补丁跳过，改走自建打出流程");
-                await PlayWithoutAutoPlay(card);
-            }
+            // 这里**不再**调用 CardCmd.AutoPlay。
+            // RitsuLib / BaseLib 都给 CardCmd.AutoPlay 挂了前缀，实测它们会把这一发「延后执行」：
+            // 我们先判定成「被跳过」→ 自建流程打一次，之后它们又把延后的那一发打出来 → 玩家看到两次。
+            // 自建流程已经复刻了 AutoPlay 的必要步骤（可打出判定 / 选目标 / BeforeCardAutoPlayed / OnPlayWrapper），
+            // 所以直接走它，一次拦截只打一次。
+            Main.Log.Info($"[{Main.ModId}] 亡魂牵引：{card.Id} 走自建打出流程（跳过 CardCmd.AutoPlay，避免被延后执行两次）");
+            await PlayWithoutAutoPlay(card);
 
             // 能力牌被打出后，引擎默认把它从战斗里摘掉（结果堆是 None），
             // 所以这里补一次：只要它还没进弃牌堆，就手动放进去。

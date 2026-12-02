@@ -16,7 +16,9 @@ namespace NecroRework.Powers;
 /// 回合结束时剩余的费用不会重置，而是像「冰淇淋」一样原样带进下一回合；
 /// 同时在回合结束时按剩余费用 × Amount 倍给玩家自己上灾厄。
 ///
-/// Amount = 倍数（未升级 3、升级 2），所以重复打出会相加。
+/// Amount = 倍数（未升级 3、升级 2）；Turns = 还能生效几个回合（默认 1）。
+/// 重复打出时「不叠倍数、只加回合」：第二张让效果多持续一个回合，
+/// 倍数取第一次打出时的值（所以卡面 {Amount} 仍是当初那个数，文案不用改）。
 /// 灾厄以「玩家自己作为施加者」的方式施加，会正常触发死亡之门 / 厄运之衣，不触发血肉戏法。
 /// </summary>
 public sealed class EnergyCarryPower : PowerModel
@@ -24,6 +26,27 @@ public sealed class EnergyCarryPower : PowerModel
     public override PowerType Type => PowerType.Buff;
 
     public override PowerStackType StackType => PowerStackType.Counter;
+
+    /// <summary>还能生效几个回合（每多打一张 +1）。第一张打出时是 1。</summary>
+    public int Turns { get; private set; } = 1;
+
+    /// <summary>
+    /// 重复打出「延续」时不让它叠倍数：把这一次施加吃掉，改成 +1 个回合。
+    /// （Turns 只在这里增长，所以卡面 {Amount} 永远是最初那个倍数。）
+    /// </summary>
+    public override bool TryModifyPowerAmountReceived(PowerModel canonicalPower, Creature target,
+        decimal amount, Creature? applier, out decimal modifiedAmount)
+    {
+        modifiedAmount = amount;
+
+        if (target != Owner) return false;
+        if (canonicalPower.Id != Id) return false;
+        if (amount <= 0m) return false;
+
+        Turns += 1;
+        modifiedAmount = 0m;
+        return true;
+    }
 
     /// <summary>
     /// 只为说明文字里能画出能量图标（EnergyIconsFormatter 只吃 EnergyVar 这类值，
@@ -68,11 +91,17 @@ public sealed class EnergyCarryPower : PowerModel
         await PowerCmd.Apply<DoomPower>(choiceContext, me, energy * Amount, me, null);
     }
 
-    /// <summary>费用已经带过去了，本能力的使命到此为止。</summary>
+    /// <summary>
+    /// 每次费用重置点扣一个回合：还有剩余就继续生效（费用接着带下去），
+    /// 用完才移除。第一张打出时 Turns = 1，所以默认就是「只管一个回合」。
+    /// </summary>
     public override async Task AfterEnergyReset(Player player)
     {
         if (Owner is not { IsAlive: true } me) return;
         if (player != me.Player) return;
+
+        Turns -= 1;
+        if (Turns > 0) return;
 
         await PowerCmd.Remove(this);
     }
