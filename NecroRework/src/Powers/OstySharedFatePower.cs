@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using MegaCrit.Sts2.Core.Entities.Powers;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 
 namespace NecroRework.Powers;
 
@@ -21,4 +23,6 @@ public sealed class OstySharedFatePower : PowerModel
     public override PowerStackType StackType => PowerStackType.Counter;
 
     public override int DisplayAmount => Amount;
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<StrengthPower>()];
 }

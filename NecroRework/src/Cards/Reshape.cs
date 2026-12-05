@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -68,6 +68,16 @@ public sealed class Reshape : CardModel
             // 费用都取「实际要付的」，这样被降过费的牌按降完的算。
             int chosenCost = (int)chosen.EnergyCost.GetWithModifiers(CostModifiers.Local);
             int thisCost = (int)EnergyCost.GetWithModifiers(CostModifiers.Local);
+
+            // 特殊设定：烧掉的若是 X 费牌，「X」按你打出重塑之前手上的能量算。
+            // 例：有 5 点能量、打出 1 费的重塑 → X 视为 5，差值 4，获得 4 点能量。
+            if (chosen.EnergyCost.CostsX)
+            {
+                int energyNow = Owner.PlayerCombatState?.Energy ?? 0;
+                int paidForThis = cardPlay.Resources.EnergySpent;
+                chosenCost = energyNow + paidForThis;
+                Main.Log.Info($"[{Main.ModId}] 重塑：烧的是 X 费牌，X 视为 {chosenCost}（当前能量 {energyNow} + 本牌已付 {paidForThis}）");
+            }
 
             await CardCmd.Exhaust(choiceContext, chosen);
 

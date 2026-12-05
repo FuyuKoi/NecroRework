@@ -1,9 +1,11 @@
+using System.Collections.Generic;
 ﻿using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Localization;
@@ -25,10 +27,19 @@ public sealed class EnergyCarryPower : PowerModel
 {
     public override PowerType Type => PowerType.Buff;
 
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.Static(StaticHoverTip.Energy)];
+
     public override PowerStackType StackType => PowerStackType.Counter;
 
     /// <summary>还能生效几个回合（每多打一张 +1）。第一张打出时是 1。</summary>
     public int Turns { get; private set; } = 1;
+
+    /// <summary>
+    /// 图标右下角的数字显示「还能生效几个回合」，而不是 Amount（那是灾厄倍数）。
+    /// 引擎默认实现是 <c>DisplayAmount => Amount</c>（PowerModel.cs:193），所以必须覆写；
+    /// 说明文字里的 {Amount} 仍取倍数，两处互不影响。
+    /// </summary>
+    public override int DisplayAmount => Turns > 0 ? Turns : 0;
 
     /// <summary>
     /// 重复打出「延续」时不让它叠倍数：把这一次施加吃掉，改成 +1 个回合。
@@ -44,6 +55,7 @@ public sealed class EnergyCarryPower : PowerModel
         if (amount <= 0m) return false;
 
         Turns += 1;
+        InvokeDisplayAmountChanged();
         modifiedAmount = 0m;
         return true;
     }
@@ -101,6 +113,7 @@ public sealed class EnergyCarryPower : PowerModel
         if (player != me.Player) return;
 
         Turns -= 1;
+        InvokeDisplayAmountChanged();
         if (Turns > 0) return;
 
         await PowerCmd.Remove(this);

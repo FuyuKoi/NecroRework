@@ -17,7 +17,8 @@ namespace NecroRework.Powers;
 /// </summary>
 public sealed class SicEmCounterPower : PowerModel
 {
-    public override PowerType Type => PowerType.Debuff;
+    /// <summary>正面的计数显示：避免被人工制品挡掉、也不触发血肉戏法等「施加减益」判定。</summary>
+    public override PowerType Type => PowerType.Buff;
 
     public override PowerStackType StackType => PowerStackType.Counter;
 

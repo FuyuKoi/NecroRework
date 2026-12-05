@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -89,6 +89,10 @@ internal static class OstySplit
 
             var osty = __instance.Owner;
             if (osty == null || !osty.IsAlive) return true;
+
+            // 玩家 Boss mod 里的亡灵契约师也带着「为你而死」，但她不是玩家：
+            // 她的 Player 为空（或不是本机玩家），一旦被我们接管就会把伤害分到玩家这边去。
+            if (osty.PetOwner == null) return true;
             if (target != osty.PetOwner?.Creature) return true;
             if (!props.IsPoweredAttack()) return true;
 
@@ -118,13 +122,16 @@ internal static class OstySplit
             ArmedPlayers.Remove(target);
 
             var player = target;
-            if (player == null)
+            if (player == null || player.Player == null)
             {
                 __result = amount;
                 return true;
             }
 
-            var osty = player.Player?.Osty;
+            var osty = player.Player.Osty;
+
+            // 只为玩家自己的奥斯提分摊；敌人的宠物（角色 Boss 的骨妹）走原版。
+            if (osty != null && osty.PetOwner?.Creature != player) osty = null;
 
             // 引擎的 Creature.CurrentHp 是 int，LoseHpInternal 里是
             //   int num = (int)Math.Clamp(amount, 0m, 999999999m);

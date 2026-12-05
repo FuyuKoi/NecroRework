@@ -39,6 +39,40 @@ public static class DoomUtil
         await PowerCmd.Apply<DoomPower>(ctx, osty, amount, me, card);
     }
 
+    /// <summary>
+    /// 把灾厄**直接**压到目标身上（不经过 PowerCmd 的种种门槛）。
+    ///
+    /// 为什么需要它：<c>PowerCmd.Apply</c> 会在 <c>!target.CanReceivePowers</c>、战斗结束、
+    /// 以及「同 Id 非实例化能力已存在」等情况下静默返回，日志里表现为
+    /// 「搬到奥斯提 3 层 … 奥斯提灾厄 0→0」——灾厄凭空消失。
+    /// 转移灾厄本来就是「搬运」而不是「施加」，这里直接改数值最稳。
+    /// applier 一律为 null：搬运不产生任何「施加」判定（不触发厄运之衣 / 死亡之门）。
+    /// </summary>
+    public static bool AddDoomDirect(Creature target, int amount)
+    {
+        if (target == null || amount <= 0) return false;
+
+        var existing = target.GetPower<DoomPower>();
+        if (existing != null)
+        {
+            existing.SetAmount(existing.Amount + amount, false);
+            return true;
+        }
+
+        try
+        {
+            var fresh = ModelDb.Power<DoomPower>().ToMutable(amount);
+            fresh.Applier = null;
+            fresh.ApplyInternal(target, amount, false);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 灾厄直落失败（目标 {target.Name}）：{e.Message}");
+            return false;
+        }
+    }
+
     /// <summary>纯移除自己的灾厄：applier = null，不触发任何东西。</summary>
     public static async Task RemoveDoom(PlayerChoiceContext ctx, CardModel card, Creature target, int amount)
     {

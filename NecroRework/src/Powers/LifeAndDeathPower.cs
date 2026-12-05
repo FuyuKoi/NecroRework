@@ -1,7 +1,9 @@
+using System.Collections.Generic;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.ValueProps;
@@ -22,7 +24,12 @@ namespace NecroRework.Powers;
 /// </summary>
 public sealed class LifeAndDeathPower : PowerModel
 {
+    /// <summary>每次承担灾厄时，奥斯提失去的生命值（固定值，与层数无关）。</summary>
+    private const int HpLossPerAbsorb = 2;
+
     public override PowerType Type => PowerType.Buff;
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips => [HoverTipFactory.FromPower<DoomPower>()];
 
     public override PowerStackType StackType => PowerStackType.Counter;
 
@@ -60,8 +67,16 @@ public sealed class LifeAndDeathPower : PowerModel
         try
         {
             await PowerCmd.ModifyAmount(choiceContext, power, -(absorb + rest), null, cardSource);
-            // 再原样压给奥斯提；applier 传 null，转移这一步不再触发厄运之衣
-            await PowerCmd.Apply<DoomPower>(choice, osty, absorb + rest, null, cardSource);
+            // 再原样压给奥斯提；applier 传 null，转移这一步不再触发厄运之衣。
+            // 用直落而不是 PowerCmd.Apply：后者在宠物身上会被 CanReceivePowers / 战斗结束判定
+            // 静默吞掉（旧日志里就是「搬到奥斯提 3 层 … 奥斯提灾厄 0→0」）。
+            bool ok = DoomUtil.AddDoomDirect(osty, absorb + rest);
+            if (!ok)
+            {
+                bool canReceive = osty.CanReceivePowers;
+                bool ending = MegaCrit.Sts2.Core.Combat.CombatManager.Instance.IsEnding;
+                Main.Log.Warn($"[{Main.ModId}] 生与死：灾厄没能落到奥斯提身上（canReceive={canReceive} ending={ending}）");
+            }
         }
         catch (Exception e)
         {
@@ -78,8 +93,8 @@ public sealed class LifeAndDeathPower : PowerModel
             // 「失去等量生命值」而不是「受到伤害」：
             // Unblockable（不吃格挡、不是被打）、Unpowered（力量/易伤/荆棘/反射都不参与），
             // 但依旧走完整伤害管线，所以数字、死亡判定、厄运之衣这些都正常。
-            await CreatureCmd.Damage(choice, osty, absorb, ValueProp.Unblockable | ValueProp.Unpowered, null, null);
-            Main.Log.Info($"[{Main.ModId}] 生与死：奥斯提失去 {absorb} 点生命值，剩余生命 {osty.CurrentHp}");
+            await CreatureCmd.Damage(choice, osty, HpLossPerAbsorb, ValueProp.Unblockable | ValueProp.Unpowered, null, null);
+            Main.Log.Info($"[{Main.ModId}] 生与死：奥斯提承担 {absorb} 层灾厄，失去 {HpLossPerAbsorb} 点生命值，剩余生命 {osty.CurrentHp}");
 
             await PowerCmd.ModifyAmount(choiceContext, this, -absorb, Owner, null);
         }

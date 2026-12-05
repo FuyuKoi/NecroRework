@@ -85,6 +85,12 @@
     <None Include="shared_fate_icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="turn_to_dust_icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="energy_carry_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="spillover_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="capture_spirit_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="reanimate_ward_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="soul_gather_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="world_burden_icon.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="check_and_balance_icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="mend.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fleeting_moment.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="fleeting_life.png" CopyToOutputDirectory="PreserveNewest" />

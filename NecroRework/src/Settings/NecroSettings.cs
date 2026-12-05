@@ -19,19 +19,19 @@ public static class NecroSettings
     /// <summary>重置卡牌：开启时原版卡按本 mod 的重制数值/效果运行；关闭则原版卡完全保持原样。</summary>
     [ModSettingsToggle("card_reworks", "player_cards", Order = 10,
         Label = "重置卡牌",
-        Description = "开启：原版卡使用重制后的数值与效果。关闭：原版卡全部保持未改动状态（自制卡仍在，如果你没关「拓展卡牌」）。")]
+        Description = "开启后使用重置过的骨妹卡牌")]
     public static bool CardReworks { get; set; } = true;
 
     /// <summary>拓展卡牌：开启时 mod 新增的卡会进入亡灵契约师卡池。</summary>
     [ModSettingsToggle("extra_cards", "player_cards", Order = 20,
         Label = "拓展卡牌",
-        Description = "开启：mod 新增的卡牌会出现在卡牌奖励里。关闭：只有原版卡（已经在新卡上的存档不受影响）。")]
+        Description = "开启后新增的卡牌会出现在卡牌奖励中")]
     public static bool ExtraCards { get; set; } = true;
 
     /// <summary>最高优先级：压过其他 mod 对骨妹原版卡的改动（别人新加的卡不受影响）。</summary>
     [ModSettingsToggle("force_override", "player_cards", Order = 30,
-        Label = "最高优先级（覆盖其他 mod 的原版卡改动）",
-        Description = "开启：本 mod 对亡灵契约师原版卡的数值 / 效果 / 升级 / 关键词 / 费用会强制压过其他 mod 的同类改动；其他 mod 新增的卡完全不受影响。关闭：与其它 mod 平级竞争。修改后需重开游戏生效。")]
+        Label = "覆盖其他Mod",
+        Description = "开启后会覆盖其他Mod对骨妹原版卡牌的修改效果")]
     public static bool ForceOverride { get; set; } = true;
 
     /// <summary>奥斯提 50% 分摊：关闭后「为你而死」回到原版的全额吸收。</summary>
@@ -72,4 +72,10 @@ public static class NecroSettings
         Label = "申必梦幻联动？！",
         Description = "和以下 mod 一起安装时，会解锁隐藏的重做与加强：《初始遗物进化！》。后续还会加入更多联动对象。目前只是个预告，开关暂时不改变任何东西。")]
     public static bool ComboTeaser { get; set; } = true;
+
+    /// <summary>角色 Boss 联动：给玩家 Boss mod 的亡灵契约师装「制衡」被动。</summary>
+    [ModSettingsToggle("boss_synergy", "combo", Order = 20,
+        Label = "角色Boss联动：制衡",
+        Description = "安装《玩家角色Boss》mod 时，对方的 6 个亡灵契约师 Boss 会获得「制衡」：每当她失去 20 点生命值，出击的伤害就减少 10 点并失去 1 点力量。没装那个 mod 时这个开关不起作用。")]
+    public static bool BossSynergy { get; set; } = true;
 }

@@ -15,7 +15,7 @@ using NecroRework.Enchantments;
 namespace NecroRework.Cards;
 
 /// <summary>
-/// 灵魂屏障：3（2）费技能，虚无。
+/// 灵魂屏障：3（2）费技能，保留。
 /// 获得 16 点格挡；从抽牌堆把灵魂一张张拿进手牌直到手牌填满；
 /// 然后为手牌里所有灵魂附魔「飘荡」；最后获得 1 层残影（格挡回合末不清空）。
 /// </summary>
@@ -32,7 +32,7 @@ public sealed class SoulBarrier : CardModel
 
     public override bool GainsBlock => true;
 
-    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Ethereal];
+    public override IEnumerable<CardKeyword> CanonicalKeywords => [CardKeyword.Retain];
 
     // 卡面写「飘荡」「灵魂」「残影」，挂附魔词条、灵魂卡牌展示与残影说明。
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>

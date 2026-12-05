@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.CardSelection;
 using MegaCrit.Sts2.Core.Commands;
@@ -54,6 +54,9 @@ public sealed class Mend : CardModel
         {
             // 只在本回合有效：引擎会在回合结束时清掉这个标记
             picked.GiveSingleTurnRetain();
+
+            // 让「书签」把减费落到这张牌上（详见 MendRetain）
+            MendRetain.Mark(picked);
 
             if (picked.Keywords.Contains(CardKeyword.Ethereal))
             {

@@ -22,7 +22,7 @@ public sealed class Exchange : CardModel
     {
     }
 
-    protected override IEnumerable<DynamicVar> CanonicalVars => [new PowerVar<DoomPower>(6m)];
+    protected override IEnumerable<DynamicVar> CanonicalVars => [new PowerVar<DoomPower>(6m), new EnergyVar(1)];
 
     public override IEnumerable<CardKeyword> CanonicalKeywords =>
         [CardKeyword.Innate, CardKeyword.Retain, CardKeyword.Exhaust];

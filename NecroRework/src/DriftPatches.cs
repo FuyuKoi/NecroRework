@@ -42,7 +42,9 @@ internal static class DriftPatches
             if (__instance.CostsX) return; // X 费牌不处理
             if (!IsDrift(CardRef(__instance))) return;
 
-            ModsRef(__instance).Add(new LocalCostModifier(
+            // 插到列表最前面：先 +1，再让后面的「绝对赋值」类修正（蛇眼/蛇行 SetThisCombat）覆盖掉，
+            // 这样蛇眼的 0~3 重置不会被我们的 +1 顶成 1~4（对玩家更有利）。
+            ModsRef(__instance).Insert(0, new LocalCostModifier(
                 1, LocalCostType.Relative, LocalCostModifierExpiration.EndOfCombat, false));
             _injected = __instance;
         }
@@ -54,8 +56,8 @@ internal static class DriftPatches
             if (_injected != __instance) return;
 
             var mods = ModsRef(__instance);
-            if (mods.Count > 0 && mods[^1].Type == LocalCostType.Relative && mods[^1].Amount == 1)
-                mods.RemoveAt(mods.Count - 1);
+            if (mods.Count > 0 && mods[0].Type == LocalCostType.Relative && mods[0].Amount == 1)
+                mods.RemoveAt(0);
 
             _injected = null;
         }

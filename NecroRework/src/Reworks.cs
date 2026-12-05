@@ -1005,11 +1005,31 @@ internal static class Reworks
         {
             await CreatureCmd.TriggerAnim(card.Owner.Creature, "Cast", card.Owner.Character.CastAnimDelay);
             await DoomUtil.ApplyToSelf(ctx, card, 13m);
-            if (card.CombatState != null)
+            if (card.CombatState == null) return;
+
+            // 原版这张牌永远由玩家打出，HittableEnemies 就是「玩家的敌人」。
+            // 但角色 Boss（玩家 Boss mod 里的亡灵契约师）也会打这张牌，那时它要打的是玩家方，
+            // 再按 HittableEnemies 取就会打到自己人身上。这里按施法者阵营取目标。
+            bool casterIsPlayer = card.Owner.Creature.Side == CombatSide.Player;
+            List<Creature> targets = casterIsPlayer
+                ? card.CombatState.HittableEnemies.ToList()
+                : card.CombatState.PlayerCreatures.Where(c => c.IsHittable).ToList();
+
+            // 敌方亡灵契约师打死亡使者时，奥斯提不吃这一发的灾厄与虚弱（其余来源照常）。
+            if (!casterIsPlayer)
             {
-                await PowerCmd.Apply<DoomPower>(ctx, (IEnumerable<Creature>)card.CombatState.HittableEnemies, ((DynamicVar)card.DynamicVars.Doom).BaseValue, card.Owner.Creature, card, false);
-                await PowerCmd.Apply<WeakPower>(ctx, (IEnumerable<Creature>)card.CombatState.HittableEnemies, ((DynamicVar)card.DynamicVars.Weak).BaseValue, card.Owner.Creature, card, false);
+                int before = targets.Count;
+                targets = targets.Where(c => c.PetOwner == null).ToList();
+                if (before != targets.Count)
+                {
+                    Main.Log.Info($"[{Main.ModId}] 敌方死亡使者：跳过奥斯提 {before - targets.Count} 只，只对玩家本体生效");
+                }
             }
+
+            if (targets.Count == 0) return;
+
+            await PowerCmd.Apply<DoomPower>(ctx, (IEnumerable<Creature>)targets, ((DynamicVar)card.DynamicVars.Doom).BaseValue, card.Owner.Creature, card, false);
+            await PowerCmd.Apply<WeakPower>(ctx, (IEnumerable<Creature>)targets, ((DynamicVar)card.DynamicVars.Weak).BaseValue, card.Owner.Creature, card, false);
         },
         [typeof(SharedFate)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
         {
@@ -1102,6 +1122,23 @@ internal static class Reworks
                     }
                 }
             }
+        },
+        // 末日降临：先移除所有敌人的人工制品，再上灾厄（用户 2026-12-04 要求）。
+        [typeof(EndOfDays)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
+        {
+            await CreatureCmd.TriggerAnim(card.Owner.Creature, "Cast", card.Owner.Character.CastAnimDelay);
+            foreach (Creature enemy in card.CombatState.HittableEnemies)
+            {
+                if (enemy.HasPower<ArtifactPower>())
+                {
+                    await PowerCmd.Remove<ArtifactPower>(enemy);
+                }
+            }
+            foreach (Creature enemy2 in card.CombatState.HittableEnemies)
+            {
+                await PowerCmd.Apply<DoomPower>(ctx, enemy2, ((DynamicVar)card.DynamicVars.Doom).BaseValue, card.Owner.Creature, card, false);
+            }
+            await DoomPower.DoomKill(DoomPower.GetDoomedCreatures(card.CombatState.HittableEnemies));
         },
         [typeof(TimesUp)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
         {
@@ -1229,6 +1266,11 @@ internal static class Reworks
         // {
         //     ((DynamicVar)card.DynamicVars.OstyDamage).UpgradeValueBy(4m);
         // },
+        // 护卫：升级后变成 0 费（原版升级只加 2 点召唤）。
+        [typeof(Bodyguard)] = (CardModel card) =>
+        {
+            card.EnergyCost.UpgradeBy(-1);
+        },
         [typeof(NecroMastery)] = (CardModel card) =>
         {
             card.EnergyCost.UpgradeBy(-1);
@@ -1413,7 +1455,8 @@ internal static class Reworks
         [typeof(SleightOfFlesh)] = new CardKeyword[1] { (CardKeyword)2 },
         [typeof(Shroud)] = new CardKeyword[1] { (CardKeyword)2 },
         [typeof(DeathsDoor)] = new CardKeyword[1] { (CardKeyword)5 },
-        [typeof(EndOfDays)] = new CardKeyword[1] { (CardKeyword)5 },
+        // 末日降临不再自带保留（用户 2026-12-04 要求移除）；保留原写法备查：
+        // [typeof(EndOfDays)] = new CardKeyword[1] { (CardKeyword)5 },
         [typeof(Snap)] = new CardKeyword[1] { (CardKeyword)5 },
         // 猛晃不再自带保留（用户 2026-11-26 要求移除）；保留原写法备查：
         // [typeof(Rattle)] = new CardKeyword[1] { (CardKeyword)5 },
@@ -1473,12 +1516,23 @@ internal static class Reworks
             HoverTipFactory.Static(StaticHoverTip.Block),
             HoverTipFactory.FromKeyword(CardKeyword.Exhaust)
         },
+        // 纠缠：卡面写「灵魂」「消耗」。
+        [typeof(Haunt)] = (CardModel _) => new IHoverTip[2]
+        {
+            HoverTipFactory.FromCard<Soul>(),
+            HoverTipFactory.FromKeyword(CardKeyword.Exhaust)
+        },
         // 哨卫模式：卡面写「荡涤凝视」，按升级状态展示对应版本。
         [typeof(SentryMode)] = (CardModel card) => new IHoverTip[1]
         {
             HoverTipFactory.FromCard<SweepingGaze>(card.IsUpgraded)
         },
         // 大限已至：悬停时把「精神过载」的能力详情窗也列出来（15 层，和卡牌给的一致）。
+        [typeof(EndOfDays)] = (CardModel _) => new IHoverTip[2]
+        {
+            HoverTipFactory.FromPower<DoomPower>(),
+            HoverTipFactory.FromPower<ArtifactPower>()
+        },
         [typeof(TimesUp)] = (CardModel _) => new IHoverTip[1] { HoverTipFactory.FromPower<NeurosurgePower>(15) },
         // 精神过载：卡面写「精神过载」「灾厄」「能量」。
         [typeof(Neurosurge)] = (CardModel card) => new IHoverTip[3]
@@ -1519,10 +1573,9 @@ internal static class Reworks
             HoverTipFactory.FromCard<Soul>(),
             HoverTipFactory.FromPower<StrengthPower>()
         },
-        // 守护者：卡面写「召唤」「消耗」。
-        [typeof(Protector)] = (CardModel _) => new IHoverTip[2]
+        // 守护者：卡面只写「消耗」（「召唤」在用户要求下不给侧栏解释）。
+        [typeof(Protector)] = (CardModel _) => new IHoverTip[1]
         {
-            HoverTipFactory.Static(StaticHoverTip.SummonDynamic, new DynamicVar[1] { new SummonVar(2m) }),
             HoverTipFactory.FromKeyword(CardKeyword.Exhaust)
         },
         // 亡灵精通：卡面写「召唤」「格挡」。

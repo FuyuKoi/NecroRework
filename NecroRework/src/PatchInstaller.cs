@@ -192,6 +192,7 @@ internal static class PatchInstaller
         // 初心：记录「被动消耗的虚无牌」，供每回合回收
         Safe("被动消耗记录", () => PassiveExhaustLog.Install(harmony));
         Safe("弥合虚无保护", () => MendWard.Install(harmony));
+        Safe("书签联动", () => MendRetain.Install(harmony));
 
         // 奥斯提累计伤害统计（猛晃等卡按累计值结算）
         Safe("奥斯提伤害统计", () => OstyDamageTracker.Install(harmony));
@@ -219,7 +220,10 @@ internal static class PatchInstaller
 
         // 攻击结算总闸门：单个监听者抛异常不再让牌卡在 Play 堆（视觉上的「卡在半空」）
         Safe("攻击钩子保护", () => HookAttackGuard.Install(harmony));
+        Safe("纠缠消耗结算", () => HauntExhaustPatch.Install(harmony));
 
+        // 与「玩家角色Boss」mod 的联动：给对方 6 个亡灵契约师 Boss 装「制衡」
+        Safe("角色Boss联动", () => BossSynergy.Install(harmony));
         Main.Log.Info($"[{Main.ModId}] 已挂载 {Reworks.Vars.Count} 个数值改写 / {Reworks.Play.Count} 个效果改写 / {Reworks.Upgrade.Count} 个升级补充 / {Reworks.UpgradeReplace.Count} 个升级替换 / {Reworks.Costs.Count} 个费用改写 / {Reworks.Keywords.Count} 个关键词改写 / {Reworks.Tips.Count} 个提示改写");
         Main.Log.Info(NecroSettings.ForceOverride
             ? $"[{Main.ModId}] 最高优先级已开启：本 mod 的原版卡改动会压过其它 mod 的同类改动（prefix {prefixPriority} / postfix {postfixPriority}）"

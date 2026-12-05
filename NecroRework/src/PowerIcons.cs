@@ -1,4 +1,4 @@
-using Godot;
+﻿using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -32,6 +32,12 @@ internal static class PowerIcons
     private const string FleetingLifeIconFile = "fleeting_life_icon.png";
     private const string TurnToDustIconFile = "turn_to_dust_icon.png";
     private const string EnergyCarryIconFile = "energy_carry_icon.png";
+    private const string SpilloverIconFile = "spillover_icon.png";
+    private const string CaptureSpiritIconFile = "capture_spirit_icon.png";
+    private const string ReanimateWardIconFile = "reanimate_ward_icon.png";
+    private const string SoulGatherIconFile = "soul_gather_icon.png";
+    private const string WorldBurdenIconFile = "world_burden_icon.png";
+    private const string CheckAndBalanceIconFile = "check_and_balance_icon.png";
 
     private static Texture2D? _dieForYouIcon;
     private static bool _dieForYouIconTried;
@@ -53,6 +59,18 @@ internal static class PowerIcons
     private static bool _riverOfOblivionIconTried;
     private static Texture2D? _lifeAndDeathIcon;
     private static bool _lifeAndDeathIconTried;
+    private static Texture2D? _worldBurdenIcon;
+    private static bool _worldBurdenIconTried;
+    private static Texture2D? _checkAndBalanceIcon;
+    private static bool _checkAndBalanceIconTried;
+    private static Texture2D? _soulGatherIcon;
+    private static bool _soulGatherIconTried;
+    private static Texture2D? _reanimateWardIcon;
+    private static bool _reanimateWardIconTried;
+    private static Texture2D? _captureSpiritIcon;
+    private static bool _captureSpiritIconTried;
+    private static Texture2D? _spilloverIcon;
+    private static bool _spilloverIconTried;
     private static Texture2D? _doomWardIcon;
     private static Texture2D? _beginnerMindIcon;
     private static Texture2D? _sharedFateIcon;
@@ -183,6 +201,7 @@ internal static class PowerIcons
         SoulGatherPower => ModelDb.Power<ChainsOfBindingPower>(),
         RiverOfOblivionPower => ModelDb.Power<IntangiblePower>(),
         WorldBurdenPower => ModelDb.Power<DieForYouPower>(),
+        CheckAndBalancePower => ModelDb.Power<CuriousPower>(),
         DeathRhythmPower => null,
         _ => null,
     };
@@ -224,6 +243,18 @@ internal static class PowerIcons
                 return LoadCustomIcon(SharedFateIconFile, ref _sharedFateIcon, ref _sharedFateIconTried, "命运同担");
             case EnergyCarryPower:
                 return LoadCustomIcon(EnergyCarryIconFile, ref _energyCarryIcon, ref _energyCarryIconTried, "延续");
+            case SpilloverPower:
+                return LoadCustomIcon(SpilloverIconFile, ref _spilloverIcon, ref _spilloverIconTried, "已死的维系者");
+            case CaptureSpiritStrengthDownPower:
+                return LoadCustomIcon(CaptureSpiritIconFile, ref _captureSpiritIcon, ref _captureSpiritIconTried, "捕捉灵魂力量下降");
+            case ReanimateWardPower:
+                return LoadCustomIcon(ReanimateWardIconFile, ref _reanimateWardIcon, ref _reanimateWardIconTried, "死者苏生");
+            case SoulGatherPower:
+                return LoadCustomIcon(SoulGatherIconFile, ref _soulGatherIcon, ref _soulGatherIconTried, "聚魂术");
+            case WorldBurdenPower:
+                return LoadCustomIcon(WorldBurdenIconFile, ref _worldBurdenIcon, ref _worldBurdenIconTried, "负世");
+            case CheckAndBalancePower:
+                return LoadCustomIcon(CheckAndBalanceIconFile, ref _checkAndBalanceIcon, ref _checkAndBalanceIconTried, "制衡");
         }
 
         return VanillaPowerFor(power)?.Icon;
@@ -266,6 +297,18 @@ internal static class PowerIcons
                 return LoadCustomIcon(SharedFateIconFile, ref _sharedFateIcon, ref _sharedFateIconTried, "命运同担");
             case EnergyCarryPower:
                 return LoadCustomIcon(EnergyCarryIconFile, ref _energyCarryIcon, ref _energyCarryIconTried, "延续");
+            case SpilloverPower:
+                return LoadCustomIcon(SpilloverIconFile, ref _spilloverIcon, ref _spilloverIconTried, "已死的维系者");
+            case CaptureSpiritStrengthDownPower:
+                return LoadCustomIcon(CaptureSpiritIconFile, ref _captureSpiritIcon, ref _captureSpiritIconTried, "捕捉灵魂力量下降");
+            case ReanimateWardPower:
+                return LoadCustomIcon(ReanimateWardIconFile, ref _reanimateWardIcon, ref _reanimateWardIconTried, "死者苏生");
+            case SoulGatherPower:
+                return LoadCustomIcon(SoulGatherIconFile, ref _soulGatherIcon, ref _soulGatherIconTried, "聚魂术");
+            case WorldBurdenPower:
+                return LoadCustomIcon(WorldBurdenIconFile, ref _worldBurdenIcon, ref _worldBurdenIconTried, "负世");
+            case CheckAndBalancePower:
+                return LoadCustomIcon(CheckAndBalanceIconFile, ref _checkAndBalanceIcon, ref _checkAndBalanceIconTried, "制衡");
         }
 
         return VanillaPowerFor(power)?.BigIcon;
@@ -307,10 +350,7 @@ internal static class PowerIcons
                     // 飞逝：暂时借「灰烬之灵」的图标（都是「消耗时触发」的能力）
                     __result = ModelDb.Power<SpiritOfAshPower>().PackedIconPath;
                     break;
-                case CaptureSpiritStrengthDownPower:
-                    // 沿用原版「临时减力量」那个能力的图标
-                    __result = ModelDb.Power<MonarchsGazeStrengthDownPower>().PackedIconPath;
-                    break;
+                // 捕捉灵魂力量下降：改用专属图标（见 ResolveIcon / IconPostfix）
                 case OstySharedFatePower:
                     // 命运同担同步的是力量，直接用「力量」的图标
                     __result = ModelDb.Power<StrengthPower>().PackedIconPath;
@@ -334,25 +374,16 @@ internal static class PowerIcons
                     __result = ModelDb.Power<NecroMasteryPower>().PackedIconPath;
                     break;
 
-                case ReanimateWardPower:
-                    // 死者苏生的免伤护佑，借用「无实体」图标
-                    __result = ModelDb.Power<IntangiblePower>().PackedIconPath;
-                    break;
+                // 死者苏生：改用专属图标（见 ResolveIcon / IconPostfix）
 
-                case SoulGatherPower:
-                    // 聚魂术：借用「缚魂」的图标
-                    __result = ModelDb.Power<ChainsOfBindingPower>().PackedIconPath;
-                    break;
+                // 聚魂术：改用专属图标（见 ResolveIcon / IconPostfix）
 
                 case RiverOfOblivionPower:
                     // 相忘于川：借用「无实体」图标
                     __result = ModelDb.Power<IntangiblePower>().PackedIconPath;
                     break;
 
-                case WorldBurdenPower:
-                    // 负世：和「为你而死」共用图标
-                    __result = ModelDb.Power<DieForYouPower>().PackedIconPath;
-                    break;
+                // 负世：改用专属图标（见 ResolveIcon / IconPostfix）
 
                 case TurnToDustPower:
                     // 化作尘泥：借「壁垒」的图标（都跟格挡有关）
@@ -446,6 +477,42 @@ internal static class PowerIcons
             case EnergyCarryPower:
             {
                 var icon = LoadCustomIcon(EnergyCarryIconFile, ref _energyCarryIcon, ref _energyCarryIconTried, "延续");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case SpilloverPower:
+            {
+                var icon = LoadCustomIcon(SpilloverIconFile, ref _spilloverIcon, ref _spilloverIconTried, "已死的维系者");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case CaptureSpiritStrengthDownPower:
+            {
+                var icon = LoadCustomIcon(CaptureSpiritIconFile, ref _captureSpiritIcon, ref _captureSpiritIconTried, "捕捉灵魂力量下降");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case ReanimateWardPower:
+            {
+                var icon = LoadCustomIcon(ReanimateWardIconFile, ref _reanimateWardIcon, ref _reanimateWardIconTried, "死者苏生");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case SoulGatherPower:
+            {
+                var icon = LoadCustomIcon(SoulGatherIconFile, ref _soulGatherIcon, ref _soulGatherIconTried, "聚魂术");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case WorldBurdenPower:
+            {
+                var icon = LoadCustomIcon(WorldBurdenIconFile, ref _worldBurdenIcon, ref _worldBurdenIconTried, "负世");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case CheckAndBalancePower:
+            {
+                var icon = LoadCustomIcon(CheckAndBalanceIconFile, ref _checkAndBalanceIcon, ref _checkAndBalanceIconTried, "制衡");
                 if (icon != null) __result = icon;
                 break;
             }
@@ -557,6 +624,42 @@ internal static class PowerIcons
             case EnergyCarryPower:
             {
                 var icon = LoadCustomIcon(EnergyCarryIconFile, ref _energyCarryIcon, ref _energyCarryIconTried, "延续");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case SpilloverPower:
+            {
+                var icon = LoadCustomIcon(SpilloverIconFile, ref _spilloverIcon, ref _spilloverIconTried, "已死的维系者");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case CaptureSpiritStrengthDownPower:
+            {
+                var icon = LoadCustomIcon(CaptureSpiritIconFile, ref _captureSpiritIcon, ref _captureSpiritIconTried, "捕捉灵魂力量下降");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case ReanimateWardPower:
+            {
+                var icon = LoadCustomIcon(ReanimateWardIconFile, ref _reanimateWardIcon, ref _reanimateWardIconTried, "死者苏生");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case SoulGatherPower:
+            {
+                var icon = LoadCustomIcon(SoulGatherIconFile, ref _soulGatherIcon, ref _soulGatherIconTried, "聚魂术");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case WorldBurdenPower:
+            {
+                var icon = LoadCustomIcon(WorldBurdenIconFile, ref _worldBurdenIcon, ref _worldBurdenIconTried, "负世");
+                if (icon != null) __result = icon;
+                break;
+            }
+            case CheckAndBalancePower:
+            {
+                var icon = LoadCustomIcon(CheckAndBalanceIconFile, ref _checkAndBalanceIcon, ref _checkAndBalanceIconTried, "制衡");
                 if (icon != null) __result = icon;
                 break;
             }

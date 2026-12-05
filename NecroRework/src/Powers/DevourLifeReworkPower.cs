@@ -7,6 +7,7 @@ using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Localization;
@@ -25,6 +26,12 @@ public sealed class DevourLifeReworkPower : PowerModel
     private int _soulsThisTurn;
 
     public override PowerType Type => PowerType.Buff;
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
+    [
+        HoverTipFactory.FromCard<Soul>(),
+        HoverTipFactory.Static(StaticHoverTip.Energy)
+    ];
 
     public override PowerStackType StackType => PowerStackType.Counter;
 
@@ -58,7 +65,8 @@ public sealed class DevourLifeReworkPower : PowerModel
         if (soul.Owner?.Creature != owner) return;
 
         _soulsThisTurn++;
-        if (_soulsThisTurn % SoulsPerTrigger != 0) return;
+        // 每回合只在「第 2 张灵魂」那一刻触发一次；第 3、4 张不再重复触发。
+        if (_soulsThisTurn != SoulsPerTrigger) return;
 
         Flash();
         await PlayerCmd.GainEnergy(Amount, player);
