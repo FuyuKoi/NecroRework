@@ -56,7 +56,7 @@ public static class DoomUtil
         if (existing != null)
         {
             existing.SetAmount(existing.Amount + amount, false);
-            return true;
+            return target.GetPower<DoomPower>() != null;
         }
 
         try
@@ -64,7 +64,12 @@ public static class DoomUtil
             var fresh = ModelDb.Power<DoomPower>().ToMutable(amount);
             fresh.Applier = null;
             fresh.ApplyInternal(target, amount, false);
-            return true;
+
+            // ApplyInternal 是 void，失败也看不出来；这里回读一次确认真的挂上了。
+            if (target.GetPower<DoomPower>() != null) return true;
+
+            Main.Log.Warn($"[{Main.ModId}] 灾厄直落没挂上（目标 {target.Name}，{amount} 层）");
+            return false;
         }
         catch (Exception e)
         {

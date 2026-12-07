@@ -7,6 +7,7 @@ using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
 using NecroRework.Cards;
@@ -33,6 +34,7 @@ internal static class RandomForeseerCompat
 
     private static Type? _ctxType;
     private static MethodInfo? _getForCombat;
+    private static MethodInfo? _getDistinctForCombat;
     private static MethodInfo? _exhaust;
     private static MethodInfo? _addGenerated;
 
@@ -112,25 +114,21 @@ internal static class RandomForeseerCompat
                 return false;
             }
 
-            MethodInfo register = registerOpen.MakeGenericMethod(typeof(AllIsVoid));
-
-            // (AllIsVoid card, TCtx ctx) => Mirror((object)card, (object)ctx)
+            // (T card, TCtx ctx) => Mirror*((object)card, (object)ctx)
             MethodInfo? mirror = typeof(RandomForeseerCompat)
                 .GetMethod(nameof(Mirror), BindingFlags.Static | BindingFlags.NonPublic);
             if (mirror == null) return false;
 
-            var pCard = System.Linq.Expressions.Expression.Parameter(typeof(AllIsVoid), "card");
-            var pCtx = System.Linq.Expressions.Expression.Parameter(_ctxType, "context");
-            var body = System.Linq.Expressions.Expression.Call(
-                mirror,
-                System.Linq.Expressions.Expression.Convert(pCard, typeof(object)),
-                System.Linq.Expressions.Expression.Convert(pCtx, typeof(object)));
-            Type delegateType = typeof(Action<,>).MakeGenericType(typeof(AllIsVoid), _ctxType);
-            Delegate del = System.Linq.Expressions.Expression
-                .Lambda(delegateType, body, pCard, pCtx)
-                .Compile();
+            if (!TryRegister(registerOpen, registry, typeof(AllIsVoid), mirror)) return false;
 
-            register.Invoke(registry, [del]);
+            // 虚空之唤：三选一那 3 张虚无牌也是随机抽的，一并接进来
+            MethodInfo? mirrorVoid = typeof(RandomForeseerCompat)
+                .GetMethod(nameof(MirrorVoid), BindingFlags.Static | BindingFlags.NonPublic);
+            if (mirrorVoid != null)
+            {
+                TryRegister(registerOpen, registry,
+                    typeof(MegaCrit.Sts2.Core.Models.Cards.CallOfTheVoid), mirrorVoid);
+            }
 
             // 它在构造 Registry 时就把「哪张牌有镜像」缓存下来了，晚注册必须主动失效缓存，
             // 否则新注册的牌查不到（CanMirror 依旧 false，界面上就不显示预测）。
@@ -148,6 +146,15 @@ internal static class RandomForeseerCompat
             Type? genExt = AccessTools.TypeByName(GenerationExtType);
             _getForCombat = genExt?.GetMethods(BindingFlags.Static | BindingFlags.Public)
                 .FirstOrDefault(m => m.Name == "GetForCombat" && m.GetParameters().Length == 4);
+
+            // 虚空之唤要的是「同池抽 3 张不重复」，优先用它扩展里的同名方法，其次用原版 CardFactory
+            _getDistinctForCombat = genExt?.GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .Where(m => m.Name == "GetDistinctForCombat")
+                .OrderByDescending(m => m.GetParameters().Length)
+                .FirstOrDefault()
+                ?? typeof(CardFactory).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                    .Where(m => m.Name == "GetDistinctForCombat" && m.GetParameters().Length == 4)
+                    .FirstOrDefault();
 
             Installed = true;
             Main.Log.Info($"[{Main.ModId}] 随机数预测：已注册「万事皆空」的出牌镜像（会显示烧出什么牌）");
@@ -198,6 +205,40 @@ internal static class RandomForeseerCompat
 
         __result = portrait;
         return false;
+    }
+
+    /// <summary>
+    /// 把「某张卡的出牌镜像」注册进对方的 Registry：
+    /// 用表达式树现造 <c>Action&lt;TCard, TCtx&gt;</c>，body 里把两个参数装箱后转调
+    /// <paramref name="mirror"/>（签名是 <c>(object card, object ctx)</c>）。
+    /// </summary>
+    private static bool TryRegister(MethodInfo registerOpen, object registry, Type cardType, MethodInfo mirror)
+    {
+        try
+        {
+            if (_ctxType == null) return false;
+
+            var pCard = System.Linq.Expressions.Expression.Parameter(cardType, "card");
+            var pCtx = System.Linq.Expressions.Expression.Parameter(_ctxType, "context");
+            var body = System.Linq.Expressions.Expression.Call(
+                mirror,
+                System.Linq.Expressions.Expression.Convert(pCard, typeof(object)),
+                System.Linq.Expressions.Expression.Convert(pCtx, typeof(object)));
+
+            Type delegateType = typeof(Action<,>).MakeGenericType(cardType, _ctxType);
+            Delegate del = System.Linq.Expressions.Expression
+                .Lambda(delegateType, body, pCard, pCtx)
+                .Compile();
+
+            registerOpen.MakeGenericMethod(cardType).Invoke(registry, [del]);
+            Main.Log.Info($"[{Main.ModId}] 随机数预测：已注册 {cardType.Name} 的出牌镜像");
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 随机数预测：注册 {cardType.Name} 镜像失败（忽略）：{ex.Message}");
+            return false;
+        }
     }
 
     /// <summary>对方的出牌镜像回调：把「烧掉手牌 → 生成等量随机牌」这套结果喂给它的模拟器。</summary>
@@ -274,6 +315,101 @@ internal static class RandomForeseerCompat
         catch (Exception ex)
         {
             Main.Log.Warn($"[{Main.ModId}] 万事皆空预测镜像出错（忽略）：{ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 虚空之唤的镜像：真实效果是「从虚无牌池里随机抽 3 张不同牌让你挑一张」，
+    /// 这里用对方的模拟随机流抽同样 3 张，并把它们摆进模拟手牌，让预测面板能看见。
+    /// （预测面板没有「三选一」这个概念，所以按「3 张都进手牌」展示，属于近似。）
+    /// </summary>
+    private static void MirrorVoid(object cardObject, object context)
+    {
+        try
+        {
+            if (cardObject is not MegaCrit.Sts2.Core.Models.Cards.CallOfTheVoid card || context == null) return;
+
+            Player? owner = card.Owner;
+            if (owner == null) return;
+
+            object? simulator = context.GetType().GetProperty("Simulator")?.GetValue(context);
+            if (simulator == null) return;
+
+            object? rng = context.GetType().GetProperty("Rng")?.GetValue(context)
+                          ?? context.GetType().GetProperty("CardGenerationRng")?.GetValue(context);
+            object? rngStream = rng?.GetType().GetProperty("CombatCardGeneration")?.GetValue(rng) ?? rng;
+
+            if (_getDistinctForCombat == null || rngStream == null)
+            {
+                if (!_voidMirrorWarned)
+                {
+                    _voidMirrorWarned = true;
+                    Main.Log.Warn($"[{Main.ModId}] 虚空之唤预测：对方没有可用的 GetDistinctForCombat 扩展，跳过预测");
+                }
+
+                return;
+            }
+
+            List<CardModel> pool = owner.Character.CardPool
+                .GetUnlockedCards(owner.UnlockState, owner.RunState.CardMultiplayerConstraint)
+                .Where(c => c.CanonicalKeywords.Contains(CardKeyword.Ethereal))
+                .ToList();
+
+            if (pool.Count == 0) return;
+
+            object? picked = _getDistinctForCombat.Invoke(null,
+                BuildArgs(_getDistinctForCombat, [owner, pool, 3, rngStream]));
+            if (picked == null) return;
+
+            object? generated = ToListOf(_getDistinctForCombat, picked);
+            if (generated == null) return;
+
+            _addGenerated ??= simulator.GetType()
+                .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .FirstOrDefault(m => m.Name == "AddGeneratedCardsToCombat" && m.GetParameters().Length >= 3);
+            if (_addGenerated == null) return;
+
+            _addGenerated.Invoke(simulator, BuildArgs(_addGenerated,
+                [generated, PileType.Hand, owner, CardPilePosition.Bottom]));
+
+            if (!_voidMirrorCalled)
+            {
+                _voidMirrorCalled = true;
+                Main.Log.Info($"[{Main.ModId}] 虚空之唤预测：镜像已被调用（会显示会抽到哪 3 张虚无牌）");
+            }
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 虚空之唤预测镜像出错（忽略）：{ex.Message}");
+        }
+    }
+
+    private static bool _voidMirrorWarned;
+    private static bool _voidMirrorCalled;
+
+    /// <summary>按指定方法的返回类型把 <see cref="IEnumerable{T}"/> 实体化成 <c>List&lt;T&gt;</c>。</summary>
+    private static object? ToListOf(MethodInfo method, object source)
+    {
+        Type? element = method.ReturnType.GetGenericArguments().FirstOrDefault();
+        if (element == null) return source;
+
+        if (element.Name != "PredictedCard" && element.Name != "CardModel")
+        {
+            Main.Log.Warn($"[{Main.ModId}] 虚空之唤预测：GetDistinctForCombat 返回的元素类型是 {element.Name}，无法喂给模拟器");
+            return null;
+        }
+
+        try
+        {
+            MethodInfo toList = typeof(Enumerable).GetMethods(BindingFlags.Static | BindingFlags.Public)
+                .First(m => m.Name == "ToList" && m.GetParameters().Length == 1)
+                .MakeGenericMethod(element);
+            return toList.Invoke(null, [source]);
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 虚空之唤预测：实体化失败：{ex.Message}");
+            return null;
         }
     }
 

@@ -63,6 +63,8 @@ public sealed class LifeAndDeathPower : PowerModel
         var choice = new ThrowingPlayerChoiceContext();
         int before = (int)DoomUtil.DoomOf(osty);
 
+        Main.Log.Info($"[{Main.ModId}] 生与死：触发（本次 +{amount}，玩家当前 {power.Amount}，额度 {budget}，转 {absorb + rest}，奥斯提当前 {before}）");
+
         // 先无判定地从自己身上扣掉要转移的层数（applier = null → 不产生任何「施加」判定）
         try
         {
@@ -71,11 +73,28 @@ public sealed class LifeAndDeathPower : PowerModel
             // 用直落而不是 PowerCmd.Apply：后者在宠物身上会被 CanReceivePowers / 战斗结束判定
             // 静默吞掉（旧日志里就是「搬到奥斯提 3 层 … 奥斯提灾厄 0→0」）。
             bool ok = DoomUtil.AddDoomDirect(osty, absorb + rest);
+
             if (!ok)
             {
-                bool canReceive = osty.CanReceivePowers;
-                bool ending = MegaCrit.Sts2.Core.Combat.CombatManager.Instance.IsEnding;
-                Main.Log.Warn($"[{Main.ModId}] 生与死：灾厄没能落到奥斯提身上（canReceive={canReceive} ending={ending}）");
+                // 直落失败时再退回引擎那条路试一次，两条都记日志，方便按日志定位
+                try
+                {
+                    await PowerCmd.Apply<DoomPower>(choice, osty, absorb + rest, null, cardSource);
+                }
+                catch (Exception ex2)
+                {
+                    Main.Log.Warn($"[{Main.ModId}] 生与死：退回 PowerCmd.Apply 也失败：{ex2.Message}");
+                }
+
+                ok = osty.GetPower<DoomPower>() != null;
+
+                if (!ok)
+                {
+                    bool canReceive = osty.CanReceivePowers;
+                    bool ending = MegaCrit.Sts2.Core.Combat.CombatManager.Instance.IsEnding;
+                    var names = string.Join(",", osty.Powers.Select(p => p?.Id?.Entry ?? "?"));
+                    Main.Log.Warn($"[{Main.ModId}] 生与死：灾厄没能落到奥斯提身上（canReceive={canReceive} ending={ending} 现有能力=[{names}]）");
+                }
             }
         }
         catch (Exception e)
@@ -87,6 +106,13 @@ public sealed class LifeAndDeathPower : PowerModel
         int after = (int)DoomUtil.DoomOf(osty);
         int gained = Math.Max(0, after - before);
         Main.Log.Info($"[{Main.ModId}] 生与死：搬到奥斯提 {absorb + rest} 层（额度内 {absorb}），奥斯提灾厄 {before}→{after}");
+
+        if (gained == 0 && absorb + rest > 0)
+        {
+            // 落点没涨，把现场信息打出来：奥斯提身上有哪些能力、能不能接受能力、是否战斗结束中
+            var names = string.Join(",", osty.Powers.Select(p => p?.Id?.Entry ?? "?"));
+            Main.Log.Warn($"[{Main.ModId}] 生与死：灾厄没落到奥斯提身上（canReceive={osty.CanReceivePowers} ending={MegaCrit.Sts2.Core.Combat.CombatManager.Instance.IsEnding} 现有能力=[{names}]）");
+        }
 
         if (absorb > 0)
         {

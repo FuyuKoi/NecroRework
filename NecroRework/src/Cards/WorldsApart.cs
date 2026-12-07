@@ -36,6 +36,7 @@ public sealed class WorldsApart : CardModel
 
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
     [
+        HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
         HoverTipFactory.FromPower<DoomPower>()
     ];
 

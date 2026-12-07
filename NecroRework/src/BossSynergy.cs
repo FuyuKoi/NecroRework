@@ -49,7 +49,7 @@ internal static class BossSynergy
     private static void BeforeCombatStartPostfix(ref Task __result, ICombatState? combatState)
     {
         if (combatState == null) return;
-        if (!NecroSettings.BossSynergy) return;
+        if (!NecroSettings.ComboTeaser) return;
 
         __result = Chain(__result, combatState);
     }

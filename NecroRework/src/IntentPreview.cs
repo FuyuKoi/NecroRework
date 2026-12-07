@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -16,6 +16,7 @@ using MegaCrit.Sts2.Core.Models.Powers;
 using MegaCrit.Sts2.Core.Combat.History.Entries;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Models.Monsters;
+using MegaCrit.Sts2.Core.Models.Relics;
 using MegaCrit.Sts2.Core.MonsterMoves.Intents;
 using MegaCrit.Sts2.Core.Nodes.Combat;
 using MegaCrit.Sts2.Core.ValueProps;
@@ -193,6 +194,10 @@ internal static class IntentPreview
 		// 一笔一笔往下扣：奥斯提吃不下就死，这一笔的溢出部分直接作废（不转移给你），
 		// 之后还有别的来源（第 4 张感染、腐朽…）才轮到你自己承受。
 		bool riverSelf = player.HasPower<RiverOfOblivionPower>();
+
+		// 负世（WorldBurden）：所有玩家的攻击未格挡部分与非攻击伤害都整笔转给奥斯提，
+		// 自己一点不吃。它等价于「吸引仇恨（全额）+ 相忘于川」的组合，所以下面两处分支一起放行。
+		bool worldBurden = player.HasPower<WorldBurdenPower>() && ostyHp > 0;
 		int block = player.Block + ProjectedEndOfTurnBlock(player, autoPlayed);
 		if (block < 0)
 		{
@@ -207,7 +212,7 @@ internal static class IntentPreview
 		int selfOverflow = 0;
 		foreach (int hit in ProjectedEndOfTurnSelfDamages(player))
 		{
-			if (riverSelf && ostyHp > 0)
+			if ((riverSelf || worldBurden) && ostyHp > 0)
 			{
 				int taken = Math.Min(ostyHp, hit);
 				ostyHp -= taken;
@@ -311,7 +316,7 @@ internal static class IntentPreview
 		// 瓦皮（Wuppy）：「瓦皮的忠诚」在扣格挡之前就把攻击目标改成瓦皮自己，
 		// 所以它活着的每一段攻击，玩家既不掉血、也不消耗格挡；瓦皮被打死之后，
 		// 后面的段数（和后面的敌人）才回到「格挡 → 奥斯提」的老规则。
-		Creature wuppy = player.Player?.PlayerCombatState?.GetPet<Wuppy>();
+		Creature wuppy = player.Player?.PlayerCombatState?.GetPet<MegaCrit.Sts2.Core.Models.Monsters.Wuppy>();
 		bool wuppyGuarding = wuppy is { IsAlive: true } && wuppy.HasPower<WuppysLoyaltyPower>();
 		int wuppyBlock = wuppyGuarding ? wuppy!.Block : 0;
 		int wuppyHp = wuppyGuarding ? wuppy!.CurrentHp : 0;
@@ -399,7 +404,7 @@ internal static class IntentPreview
 
 					if (ostyHp > 0)
 					{
-						int share = guard ? unblocked : (int)Math.Ceiling(unblocked / 2m);
+						int share = (guard || worldBurden) ? unblocked : (int)Math.Ceiling(unblocked / 2m);
 						share = Math.Min(share, ostyHp);
 						ostyHp -= share;
 
@@ -410,6 +415,8 @@ internal static class IntentPreview
 							buffer--;
 							playerPart = 0;
 						}
+
+						playerPart = ReduceByTungstenRod(player, playerPart);
 
 						taken += playerPart;
 
@@ -425,10 +432,11 @@ internal static class IntentPreview
 							}
 						}
 
-						// 奥斯提在这一段被打死：「吸引仇恨」随之消失，后面的段数不再由它承担
+						// 奥斯提在这一段被打死：「吸引仇恨」「负世」随之消失，后面的段数不再由它承担
 						if (ostyHp <= 0)
 						{
 							guard = false;
+							worldBurden = false;
 						}
 					}
 					else
@@ -439,6 +447,8 @@ internal static class IntentPreview
 							buffer--;
 							playerPart = 0;
 						}
+
+						playerPart = ReduceByTungstenRod(player, playerPart);
 
 						taken += playerPart;
 					}
@@ -968,5 +978,35 @@ internal static class IntentPreview
 		shown.Text = "（" + suffix + "）";
 		shown.AddThemeColorOverride("font_color", safe ? PreviewCyan : PreviewRed);
 		shown.Visible = true;
+	}
+
+	/// <summary>
+	/// 钨合金棍：`TungstenRod.ModifyHpLostAfterOsty` 在「奥斯提分摊之后」对你受到的
+	/// 生命值损失再减 `HpLossReduction`（默认 1），最低减到 0。
+	/// 所以预判里要按同样口径收尾一次，否则会高估你实际要吃的伤害。
+	/// </summary>
+	private static int ReduceByTungstenRod(Creature player, int amount)
+	{
+		if (amount <= 0)
+		{
+			return amount;
+		}
+
+		try
+		{
+			TungstenRod? rod = player.Player?.GetRelic<TungstenRod>();
+			if (rod == null)
+			{
+				return amount;
+			}
+
+			decimal reduce = rod.DynamicVars["HpLossReduction"].BaseValue;
+			return (int)Math.Max(0m, amount - reduce);
+		}
+		catch (Exception)
+		{
+			// 取不到就按 1 点算，与原版默认值一致
+			return Math.Max(0, amount - 1);
+		}
 	}
 }

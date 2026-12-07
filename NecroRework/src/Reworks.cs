@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -354,8 +354,8 @@ internal static class Reworks
         {
             return new DynamicVar[3]
             {
-                (DynamicVar)new PowerVar<CalcifyPower>(3m),
-                (DynamicVar)new BlockVar(3m, (ValueProp)4),
+                (DynamicVar)new PowerVar<CalcifyPower>(4m),
+                (DynamicVar)new BlockVar(4m, (ValueProp)4),
                 (DynamicVar)new SummonVar(2m)
             };
         },
@@ -1266,10 +1266,11 @@ internal static class Reworks
         // {
         //     ((DynamicVar)card.DynamicVars.OstyDamage).UpgradeValueBy(4m);
         // },
-        // 护卫：升级后变成 0 费（原版升级只加 2 点召唤）。
+        // 护卫：升级后变成 0 费，召唤数保持 8（原版升级会 +2，这里抵消掉）。
         [typeof(Bodyguard)] = (CardModel card) =>
         {
             card.EnergyCost.UpgradeBy(-1);
+            ((DynamicVar)card.DynamicVars.Summon).UpgradeValueBy(-2m);
         },
         [typeof(NecroMastery)] = (CardModel card) =>
         {

@@ -1,8 +1,9 @@
-﻿using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Powers;
 using NecroRework.Powers;
 using MegaCrit.Sts2.Core.HoverTips;
 
@@ -23,10 +24,11 @@ public sealed class Continuation : CardModel
     protected override IEnumerable<DynamicVar> CanonicalVars =>
         [new EnergyVar(1), new IntVar("DoomMult", 2m)];
 
-    // 卡面写「能量」，挂能量词条。
+    // 卡面写「能量」与「灾厄」，两个词条都挂上。
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
     [
-        HoverTipFactory.ForEnergy(this)
+        HoverTipFactory.ForEnergy(this),
+        HoverTipFactory.FromPower<DoomPower>()
     ];
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -35,9 +37,10 @@ public sealed class Continuation : CardModel
 
         await PlayerCmd.GainEnergy(DynamicVars.Energy.IntValue, Owner);
 
-        // 倍数直接当作能力的层数存着：升级前后都是 2（重复打出会相加）。
+        // 能力层数 = 还能生效几个回合，所以每次打出只加 1 个回合；
+        // 灾厄倍数固定 2（见 EnergyCarryPower.DoomMultiplier），不随层数变。
         await PowerCmd.Apply<EnergyCarryPower>(
-            choiceContext, Owner.Creature, DynamicVars["DoomMult"].BaseValue, Owner.Creature, this);
+            choiceContext, Owner.Creature, 1m, Owner.Creature, this);
     }
 
     protected override void OnUpgrade()

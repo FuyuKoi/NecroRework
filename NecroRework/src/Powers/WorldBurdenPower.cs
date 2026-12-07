@@ -1,4 +1,4 @@
-﻿using System.Threading.Tasks;
+using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Entities.Powers;
@@ -35,11 +35,20 @@ public sealed class WorldBurdenPower : PowerModel
         return Absorber(victim) ?? target;
     }
 
-    /// <summary>攻击伤害：照常先扣格挡，剩下的未被格挡部分整笔转给奥斯提。</summary>
+    /// <summary>
+    /// 攻击伤害：照常先扣格挡，剩下的未被格挡部分整笔转给奥斯提。
+    ///
+    /// 特例：受击的是施放者本人时**不在这里处理**，交给 `OstySplit` 的「全额吸收」模式，
+    /// 由它把这一发拆成「奥斯提能扛多少 + 溢出的部分回到自己身上」——否则原版整笔转移
+    /// 会把超过奥斯提当前生命的溢出部分凭空吃掉。
+    /// </summary>
     public override Creature ModifyUnblockedDamageTarget(Creature target, decimal amount, ValueProp props,
         Creature? dealer)
     {
         if (target.Player == null) return target;
+
+        // 自己那份走 OstySplit 的分账
+        if (Owner.Player?.Creature != null && ReferenceEquals(target, Owner.Player.Creature)) return target;
 
         return Absorber(target) ?? target;
     }

@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.CardSelection;
@@ -41,9 +41,11 @@ public sealed class Forsake : CardModel
         if (Owner.Osty is { IsAlive: true } osty)
         {
             int missing = (int)System.Math.Max(0m, osty.MaxHp - osty.CurrentHp);
-            if (missing > 0)
+            // 只失去「缺失生命值的一半」（向下取整，所以永远不会把自己扣死）
+            int loss = missing / 2;
+            if (loss > 0)
             {
-                await CreatureCmd.Damage(choiceContext, osty, missing, HpLossProps, this, cardPlay);
+                await CreatureCmd.Damage(choiceContext, osty, loss, HpLossProps, this, cardPlay);
             }
 
             int doom = DoomUtil.DoomOf(osty);

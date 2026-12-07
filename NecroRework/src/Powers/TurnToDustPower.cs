@@ -1,8 +1,10 @@
-﻿using MegaCrit.Sts2.Core.Combat;
+using System.Collections.Generic;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
 
@@ -20,6 +22,12 @@ public sealed class TurnToDustPower : PowerModel
     public override PowerType Type => PowerType.Buff;
 
     public override PowerStackType StackType => PowerStackType.Counter;
+
+    protected override IEnumerable<IHoverTip> ExtraHoverTips =>
+    [
+        HoverTipFactory.Static(StaticHoverTip.Block),
+        HoverTipFactory.Static(StaticHoverTip.SummonStatic)
+    ];
 
     /// <summary>说明里的百分比取「50% × 层数」：1 张 = 50%、2 张 = 100%、3 张 = 150%。</summary>
     public override LocString Description

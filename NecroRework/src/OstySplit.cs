@@ -68,6 +68,13 @@ internal static class OstySplit
     /// </summary>
     private static readonly HashSet<Creature> ArmedPlayers = new();
 
+    /// <summary>
+    /// 本次伤害里「负世」要求**全额**转移的玩家生物 → 真正该承伤的那只奥斯提。
+    /// 注意承伤的通常是**施放负世那个人的**奥斯提（负世对全体玩家生效），
+    /// 而不是受击玩家自己的奥斯提，所以这里要记下具体是哪一个。
+    /// </summary>
+    private static readonly Dictionary<Creature, Creature> FullAbsorb = new();
+
     /// <summary>本次伤害里每个目标原本的命中特效，用来让我们自己结算的那一段也播特效。</summary>
     private static Dictionary<Creature, (string Vfx, bool Center)> _vfxMap = new();
     private static ModifyDamageHookType _currentHookType = ModifyDamageHookType.All;
@@ -99,6 +106,20 @@ internal static class OstySplit
             // 「吸引仇恨」期间不分摊：让原版把整发伤害都交给奥斯提
             if (osty.HasPower<OstyGuardPower>()) return true;
 
+            // 「负世」：全额转移，但溢出（超过奥斯提当前生命）那部分要回到受击玩家身上。
+            // 承伤的是施放负世那个人的奥斯提，所以这里从能力上取 owner 的奥斯提。
+            if (target.HasPower<WorldBurdenPower>())
+            {
+                Creature? burdenOsty = target.GetPower<WorldBurdenPower>()?.Owner?.Player?.Osty;
+                if (burdenOsty is { IsAlive: true } && burdenOsty.PetOwner != null)
+                {
+                    FullAbsorb[target] = burdenOsty;
+                    ArmedPlayers.Add(target);
+                    __result = target;
+                    return false;
+                }
+            }
+
             // 不交给原版转移：标记后由我们在 AfterOsty 阶段把这一发拆成两半。
             // 注意这里**不能**清空别人的标记（多人局里另一个玩家的奥斯提也会走到这个前缀）。
             ArmedPlayers.Add(target);
@@ -121,6 +142,9 @@ internal static class OstySplit
 
             ArmedPlayers.Remove(target);
 
+            // 负世：这一发要「全额」给奥斯提，扛不住的溢出回到玩家自己身上。
+            bool fullAbsorb = FullAbsorb.Remove(target, out Creature? burdenOsty);
+
             var player = target;
             if (player == null || player.Player == null)
             {
@@ -128,10 +152,18 @@ internal static class OstySplit
                 return true;
             }
 
-            var osty = player.Player.Osty;
+            Creature? osty = player.Player.Osty;
 
             // 只为玩家自己的奥斯提分摊；敌人的宠物（角色 Boss 的骨妹）走原版。
-            if (osty != null && osty.PetOwner?.Creature != player) osty = null;
+            // 负世例外：承伤的是「施放负世那个人」的奥斯提（可能是队友的）。
+            if (fullAbsorb)
+            {
+                osty = burdenOsty;
+            }
+            else if (osty != null && osty.PetOwner?.Creature != player)
+            {
+                osty = null;
+            }
 
             // 引擎的 Creature.CurrentHp 是 int，LoseHpInternal 里是
             //   int num = (int)Math.Clamp(amount, 0m, 999999999m);
@@ -153,7 +185,11 @@ internal static class OstySplit
             var ostyShare = 0m;
             if (osty is { IsAlive: true })
             {
-                ostyShare = Math.Min(Math.Min(Math.Ceiling(whole / 2m), whole), osty.CurrentHp);
+                var quota = fullAbsorb
+                    ? Math.Min(whole, osty.CurrentHp)
+                    : Math.Min(Math.Ceiling(whole / 2m), whole);
+
+                ostyShare = Math.Max(0m, Math.Min(quota, osty.CurrentHp));
             }
 
             if (ostyShare < 0m) ostyShare = 0m;
@@ -275,6 +311,7 @@ internal static class OstySplit
                 _vfxMap = BuildVfxMap(targetData);
                 _currentHookType = hookType;
                 ArmedPlayers.Clear();
+                FullAbsorb.Clear();
                 Pending.Clear();
 
                 IEnumerable<DamageResult> result;

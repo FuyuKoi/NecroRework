@@ -1,6 +1,10 @@
+using System.Linq;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
+using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Models;
@@ -60,19 +64,47 @@ public sealed class Drag : CardModel
     }
 
     /// <summary>
-    /// 卡面：能吃到额外伤害时，在「造成 X 点伤害」后面补一个绿色括号，写明本次实际会造成多少，
-    /// 例如「造成 21 点伤害（造成 36 点伤害）」。吃不到时不显示括号。
+    /// 卡面：能吃到额外伤害时，在「造成 X 点伤害」后面补一个绿色括号，写明本次实际会造成多少。
+    /// 数值走引擎的伤害管线（<see cref="Hook.ModifyDamage"/>），所以力量、虚弱、目标身上的易伤
+    /// 都会算进去；目标优先取鼠标正指着的那个敌人，没有就取第一个敌人。
     /// </summary>
     protected override void AddExtraArgsToDescription(LocString description)
     {
-        if (DoomThresholdReached(this))
+        if (!DoomThresholdReached(this))
         {
-            decimal total = BaseDamage + (IsUpgraded ? ExtraDamageUpgraded : ExtraDamage);
-            description.Add("DamageBonus", $"[green]（造成{total:0}点伤害）[/green]");
+            description.Add("DamageBonus", string.Empty);
             return;
         }
 
-        description.Add("DamageBonus", string.Empty);
+        decimal bonus = IsUpgraded ? ExtraDamageUpgraded : ExtraDamage;
+        decimal total = BaseDamage + bonus;
+
+        try
+        {
+            HoverTracker.EnsureSubscribed();
+
+            Creature? owner = Owner?.Creature;
+            ICombatState? combat = owner?.CombatState;
+
+            if (owner != null && combat != null)
+            {
+                Creature? target = HoverTracker.Hovered;
+
+                if (target == null || target.Side == owner.Side)
+                {
+                    target = combat.HittableEnemies.FirstOrDefault();
+                }
+
+                total = Hook.ModifyDamage(Owner!.RunState, combat, target, owner, total,
+                    ValueProp.Move, this, null, ModifyDamageHookType.All, CardPreviewMode.None, out _);
+            }
+        }
+        catch (Exception e)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 拖拽卡面数值计算失败，退回基础值：{e.Message}");
+        }
+
+        description.Add("DamageBonus", $"[green]（造成{total:0}点伤害）[/green]");
     }
 
     protected override void OnUpgrade()

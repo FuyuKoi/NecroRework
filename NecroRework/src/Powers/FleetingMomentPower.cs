@@ -1,4 +1,4 @@
-﻿using MegaCrit.Sts2.Core.Combat;
+using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -30,9 +30,13 @@ public sealed class FleetingMomentPower : PowerModel
 
     public override bool ShouldPlayVfx => false;
 
-    /// <summary>悬停这个能力时，把「精神过载」的说明一起挂出来（数值 = 每消耗 1 张给的层数）。</summary>
+    /// <summary>悬停这个能力时，把「消耗」「精神过载」「灾厄」的说明一起挂出来。</summary>
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
-        new IHoverTip[1] { HoverTipFactory.FromPower<NeurosurgePower>(Math.Max(1, Amount)) };
+    [
+        HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
+        HoverTipFactory.FromPower<NeurosurgePower>(Math.Max(1, Amount)),
+        HoverTipFactory.FromPower<DoomPower>()
+    ];
 
     public override async Task AfterCardExhausted(PlayerChoiceContext choiceContext, CardModel card, bool causedByEthereal)
     {
