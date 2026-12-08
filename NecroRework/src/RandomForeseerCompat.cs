@@ -10,6 +10,8 @@ using MegaCrit.Sts2.Core.Entities.Players;
 using MegaCrit.Sts2.Core.Factories;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Random;
 using NecroRework.Cards;
 
 namespace NecroRework;
@@ -128,6 +130,23 @@ internal static class RandomForeseerCompat
             {
                 TryRegister(registerOpen, registry,
                     typeof(MegaCrit.Sts2.Core.Models.Cards.CallOfTheVoid), mirrorVoid);
+            }
+
+            // 飘摇不定：随机给手牌里的一张虚无牌减费，接进来让面板显示「减的是哪张」
+            MethodInfo? mirrorWavering = typeof(RandomForeseerCompat)
+                .GetMethod(nameof(MirrorWavering), BindingFlags.Static | BindingFlags.NonPublic);
+            if (mirrorWavering != null)
+            {
+                TryRegister(registerOpen, registry, typeof(Wavering), mirrorWavering);
+            }
+
+            // 彼岸一瞥：随机附魔的灵魂也要接，面板才会显示「塞进去的灵魂是什么附魔」
+            MethodInfo? mirrorGlimpse = typeof(RandomForeseerCompat)
+                .GetMethod(nameof(MirrorGlimpse), BindingFlags.Static | BindingFlags.NonPublic);
+            if (mirrorGlimpse != null)
+            {
+                TryRegister(registerOpen, registry,
+                    typeof(MegaCrit.Sts2.Core.Models.Cards.GlimpseBeyond), mirrorGlimpse);
             }
 
             // 它在构造 Registry 时就把「哪张牌有镜像」缓存下来了，晚注册必须主动失效缓存，
@@ -254,67 +273,163 @@ internal static class RandomForeseerCompat
                 Main.Log.Info($"[{Main.ModId}] 万事皆空预测：镜像已被随机数预测调用（说明注册生效，后续只差界面显示）");
             }
 
+            Player? owner = card.Owner;
+            if (owner == null) return;
+
             object? ownerState = context.GetType().GetProperty("OwnerState")?.GetValue(context);
             object? hand = ownerState?.GetType().GetProperty("Hand")?.GetValue(ownerState);
             object? cards = hand?.GetType().GetProperty("Cards")?.GetValue(hand);
-            if (cards is not IEnumerable handCards) return;
+            if (cards is not System.Collections.IEnumerable handCards) return;
 
             object? simulator = context.GetType().GetProperty("Simulator")?.GetValue(context);
             if (simulator == null) return;
+
+            object? rng = context.GetType().GetProperty("Rng")?.GetValue(context)
+                          ?? context.GetType().GetProperty("CardGenerationRng")?.GetValue(context);
+            object? rngStream = rng?.GetType().GetProperty("CombatCardGeneration")?.GetValue(rng) ?? rng;
+            if (rngStream is not Rng stream) return;
 
             _exhaust ??= simulator.GetType()
                 .GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 .FirstOrDefault(m => m.Name == "Exhaust" && m.GetParameters().Length == 2);
             if (_exhaust == null) return;
 
-            List<object> handList = handCards.Cast<object>().ToList();
-            foreach (object predicted in handList)
+            // 先按真实结算把整手牌烧掉，同时统计「虚无几张 / 非虚无几张」
+            int normalCount = 0;
+            int etherealCount = 0;
+
+            foreach (object predicted in handCards.Cast<object>().ToList())
             {
+                CardModel? mutable = predicted.GetType().GetProperty("MutablePreview")?.GetValue(predicted) as CardModel;
+                if (mutable != null)
+                {
+                    if (mutable.Keywords.Contains(CardKeyword.Ethereal)) etherealCount++;
+                    else normalCount++;
+                }
+
                 _exhaust.Invoke(simulator, [predicted, true]);
             }
 
-            int count = handList.Count;
-            if (count <= 0) return;
-
-            Player? owner = card.Owner;
-            if (owner == null) return;
-
-            // 生成等量的随机牌（走它自己的 GetForCombat 扩展，随机流才跟真实结算一致）
-            object? rng = context.GetType().GetProperty("Rng")?.GetValue(context)
-                          ?? context.GetType().GetProperty("CardGenerationRng")?.GetValue(context);
-            object? rngStream = rng?.GetType().GetProperty("CombatCardGeneration")?.GetValue(rng) ?? rng;
-            if (_getForCombat == null || rngStream == null) return;
-
+            // 随机池与顺序必须跟真实代码逐字一致：按角色卡池拆成虚无 / 非虚无两组，
+            // 「烧掉非虚无 → 补虚无」「烧掉虚无 → 补非虚无（并附魔飘荡）」，
+            // 且先抽虚无那批、再抽非虚无那批（顺序会改变随机流，顺序不同就对不上）。
             List<CardModel> pool = owner.Character.CardPool
                 .GetUnlockedCards(owner.UnlockState, owner.RunState.CardMultiplayerConstraint)
                 .ToList();
 
-            object? generated = _getForCombat.Invoke(null, [pool, owner, count, rngStream]);
-            if (generated == null)
+            List<CardModel> etherealPool = pool.Where(c => c.CanonicalKeywords.Contains(CardKeyword.Ethereal)).ToList();
+            List<CardModel> normalPool = pool.Where(c => !c.CanonicalKeywords.Contains(CardKeyword.Ethereal)).ToList();
+
+            List<CardModel> etherealSource = etherealPool.Count > 0 ? etherealPool : normalPool;
+            List<CardModel> normalSource = normalPool.Count > 0 ? normalPool : etherealPool;
+
+            List<CardModel> generated = [];
+            int filledWithNormal = 0;
+
+            if (normalCount > 0 && etherealSource.Count > 0)
             {
-                Main.Log.Warn($"[{Main.ModId}] 万事皆空预测：GetForCombat 返回空");
-                return;
+                generated.AddRange(CardFactory.GetForCombat(owner, etherealSource, normalCount, stream));
             }
 
-            // 它要的是 IReadOnlyList<PredictedCard>，GetForCombat 给的是惰性 IEnumerable，必须先实体化
-            generated = ToPredictedList(generated);
-            if (generated == null) return;
+            if (etherealCount > 0 && normalSource.Count > 0)
+            {
+                List<CardModel> normals = CardFactory.GetForCombat(owner, normalSource, etherealCount, stream).ToList();
+                generated.AddRange(normals);
+                filledWithNormal = normals.Count;
+            }
+
+            if (generated.Count == 0) return;
+
+            // 真实顺序：先全部升级，再给「虚无换来的那几张」附魔飘荡。
+            if (card.IsUpgraded)
+            {
+                foreach (CardModel generatedCard in generated)
+                {
+                    if (!generatedCard.IsUpgradable) continue;
+                    generatedCard.UpgradeInternal(false);
+                    generatedCard.FinalizeUpgradeInternal();
+                }
+            }
+
+            if (filledWithNormal > 0)
+            {
+                for (int i = generated.Count - filledWithNormal; i < generated.Count; i++)
+                {
+                    EnchantWithDrift(generated[i]);
+                }
+            }
+
+            List<object> predictedCards = [];
+            foreach (CardModel generatedCard in generated)
+            {
+                object? entry = CreatePredicted(generatedCard, owner);
+                if (entry != null) predictedCards.Add(entry);
+            }
+
+            if (predictedCards.Count == 0) return;
 
             _addGenerated ??= simulator.GetType()
                 .GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 .FirstOrDefault(m => m.Name == "AddGeneratedCardsToCombat" && m.GetParameters().Length >= 3);
-            if (_addGenerated == null)
-            {
-                Main.Log.Warn($"[{Main.ModId}] 万事皆空预测：模拟器没有 AddGeneratedCardsToCombat");
-                return;
-            }
+            if (_addGenerated == null) return;
 
-            _addGenerated.Invoke(simulator, BuildArgs(_addGenerated,
-                [generated, PileType.Hand, owner, CardPilePosition.Bottom]));
+            _addGenerated.Invoke(simulator, BuildArgsSmart(_addGenerated,
+            [
+                (predictedCards.GetType(), predictedCards),
+                (typeof(PileType), PileType.Hand),
+                (typeof(Player), owner),
+                (typeof(CardPilePosition), CardPilePosition.Bottom)
+            ]));
         }
         catch (Exception ex)
         {
             Main.Log.Warn($"[{Main.ModId}] 万事皆空预测镜像出错（忽略）：{ex.Message}");
+        }
+    }
+
+    /// <summary>把一张预测牌附上「飘荡」（同步路径，结果与 CardCmd.Enchant 一致）。</summary>
+    private static void EnchantWithDrift(CardModel card)
+    {
+        try
+        {
+            EnchantmentModel drift = ModelDb.Enchantment<NecroRework.Enchantments.DriftEnchantment>().ToMutable();
+            if (!drift.CanEnchant(card)) return;
+            card.EnchantInternal(drift, 1m);
+            drift.ModifyCard();
+            card.FinalizeUpgradeInternal();
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 预测：附魔飘荡失败（{ex.Message}），保留未附魔版本");
+        }
+    }
+
+    /// <summary>把 CardModel 包成对方的 PredictedCard（反射，避免直接引用它的内部类型）。</summary>
+    private static object? CreatePredicted(CardModel card, Player owner)
+    {
+        _predictedCreate ??= AccessTools.TypeByName("RandomForeseer.Common.PredictedCard") is { } predictedType
+            ? AccessTools.Method(predictedType, "Create", [typeof(CardModel), typeof(Player)])
+            : null;
+
+        if (_predictedCreate == null)
+        {
+            if (!_predictedCreateWarned)
+            {
+                _predictedCreateWarned = true;
+                Main.Log.Warn($"[{Main.ModId}] 预测镜像：找不到 PredictedCard.Create，无法把生成的牌摆进模拟");
+            }
+
+            return null;
+        }
+
+        try
+        {
+            return _predictedCreate.Invoke(null, [card, owner]);
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 预测镜像：PredictedCard.Create 调用失败（{ex.Message}）");
+            return null;
         }
     }
 
@@ -338,18 +453,10 @@ internal static class RandomForeseerCompat
             object? rng = context.GetType().GetProperty("Rng")?.GetValue(context)
                           ?? context.GetType().GetProperty("CardGenerationRng")?.GetValue(context);
             object? rngStream = rng?.GetType().GetProperty("CombatCardGeneration")?.GetValue(rng) ?? rng;
+            if (rngStream is not Rng stream) return;
 
-            if (_getDistinctForCombat == null || rngStream == null)
-            {
-                if (!_voidMirrorWarned)
-                {
-                    _voidMirrorWarned = true;
-                    Main.Log.Warn($"[{Main.ModId}] 虚空之唤预测：对方没有可用的 GetDistinctForCombat 扩展，跳过预测");
-                }
-
-                return;
-            }
-
+            // 和真实代码逐字一致：同一份「已解锁的虚无牌池」+ 同一个 CardFactory.GetDistinctForCombat，
+            // 这样随机流的消耗次数与真实结算相同，预测才不会偏。
             List<CardModel> pool = owner.Character.CardPool
                 .GetUnlockedCards(owner.UnlockState, owner.RunState.CardMultiplayerConstraint)
                 .Where(c => c.CanonicalKeywords.Contains(CardKeyword.Ethereal))
@@ -357,20 +464,30 @@ internal static class RandomForeseerCompat
 
             if (pool.Count == 0) return;
 
-            object? picked = _getDistinctForCombat.Invoke(null,
-                BuildArgs(_getDistinctForCombat, [owner, pool, 3, rngStream]));
-            if (picked == null) return;
+            List<CardModel> picked = CardFactory.GetDistinctForCombat(owner, pool, 3, stream).ToList();
+            if (picked.Count == 0) return;
 
-            object? generated = ToListOf(_getDistinctForCombat, picked);
-            if (generated == null) return;
+            List<object> predictedCards = [];
+            foreach (CardModel pickedCard in picked)
+            {
+                object? entry = CreatePredicted(pickedCard, owner);
+                if (entry != null) predictedCards.Add(entry);
+            }
+
+            if (predictedCards.Count == 0) return;
 
             _addGenerated ??= simulator.GetType()
                 .GetMethods(BindingFlags.Instance | BindingFlags.Public)
                 .FirstOrDefault(m => m.Name == "AddGeneratedCardsToCombat" && m.GetParameters().Length >= 3);
             if (_addGenerated == null) return;
 
-            _addGenerated.Invoke(simulator, BuildArgs(_addGenerated,
-                [generated, PileType.Hand, owner, CardPilePosition.Bottom]));
+            _addGenerated.Invoke(simulator, BuildArgsSmart(_addGenerated,
+            [
+                (predictedCards.GetType(), predictedCards),
+                (typeof(PileType), PileType.Hand),
+                (typeof(Player), owner),
+                (typeof(CardPilePosition), CardPilePosition.Bottom)
+            ]));
 
             if (!_voidMirrorCalled)
             {
@@ -385,7 +502,164 @@ internal static class RandomForeseerCompat
     }
 
     private static bool _voidMirrorWarned;
+    private static bool _predictedCreateWarned;
     private static bool _voidMirrorCalled;
+
+    /// <summary>
+    /// 飘摇不定的镜像：真实效果是「随机挑一张手牌里的虚无牌，让它下次打出前少 1 费」。
+    /// 这里用对方的 <c>Rng.CombatCardSelection</c> 抽同一张，并把减费写进它的可变预览，
+    /// 面板上就会看到「具体哪一张」被打折（副作用：这张牌的显示费用当场变低）。
+    /// </summary>
+    private static void MirrorWavering(object cardObject, object context)
+    {
+        try
+        {
+            if (context == null) return;
+
+            object? ownerState = context.GetType().GetProperty("OwnerState")?.GetValue(context);
+            object? hand = ownerState?.GetType().GetProperty("Hand")?.GetValue(ownerState);
+            object? cards = hand?.GetType().GetProperty("Cards")?.GetValue(hand);
+            if (cards is not System.Collections.IEnumerable handCards) return;
+
+            List<CardModel> candidates = [];
+            foreach (object predicted in handCards)
+            {
+                CardModel? mutable = predicted.GetType().GetProperty("MutablePreview")?.GetValue(predicted) as CardModel;
+                if (mutable == null) continue;
+                if (ReferenceEquals(mutable, cardObject as CardModel)) continue;
+                if (!mutable.Keywords.Contains(CardKeyword.Ethereal)) continue;
+                if (mutable.Keywords.Contains(CardKeyword.Unplayable)) continue;
+                if (mutable.EnergyCost.GetWithModifiers(CostModifiers.Local) <= 0) continue;
+                candidates.Add(mutable);
+            }
+
+            if (candidates.Count == 0) return;
+
+            object? rng = context.GetType().GetProperty("Rng")?.GetValue(context)
+                          ?? context.GetType().GetProperty("CardGenerationRng")?.GetValue(context);
+            object? selectionRng = rng?.GetType().GetProperty("CombatCardSelection")?.GetValue(rng) ?? rng;
+            if (selectionRng is not Rng stream) return;
+
+            CardModel? chosen = MegaCrit.Sts2.Core.Extensions.IEnumerableExtensions
+                .TakeRandom(candidates, 1, stream)
+                .FirstOrDefault();
+            if (chosen == null) return;
+
+            chosen.EnergyCost.AddUntilPlayed(-1, false);
+            chosen.InvokeEnergyCostChanged();
+
+            if (!_waveringMirrorCalled)
+            {
+                _waveringMirrorCalled = true;
+                Main.Log.Info($"[{Main.ModId}] 飘摇不定预测：镜像已被调用（会显示随机减费的是哪一张）");
+            }
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 飘摇不定预测镜像出错（忽略）：{ex.Message}");
+        }
+    }
+
+    private static bool _waveringMirrorCalled;
+
+    /// <summary>
+    /// 彼岸一瞥的镜像：真实效果是「给每个队友的抽牌堆塞 N 张随机附魔的灵魂」。
+    /// 预测面板只模拟当前玩家，所以这里只给 owner 塞，附魔同样用
+    /// <c>Rng.CombatCardGeneration</c> 抽，保证面板显示的附魔和实际一致。
+    /// </summary>
+    private static void MirrorGlimpse(object cardObject, object context)
+    {
+        try
+        {
+            if (cardObject is not MegaCrit.Sts2.Core.Models.Cards.GlimpseBeyond card || context == null) return;
+
+            Player? owner = card.Owner;
+            if (owner == null) return;
+
+            object? simulator = context.GetType().GetProperty("Simulator")?.GetValue(context);
+            if (simulator == null) return;
+
+            object? rng = context.GetType().GetProperty("Rng")?.GetValue(context)
+                          ?? context.GetType().GetProperty("CardGenerationRng")?.GetValue(context);
+            object? generationRng = rng?.GetType().GetProperty("CombatCardGeneration")?.GetValue(rng) ?? rng;
+            if (generationRng is not Rng stream) return;
+
+            _predictedCreate ??= AccessTools.TypeByName("RandomForeseer.Common.PredictedCard") is { } predictedType
+                ? AccessTools.Method(predictedType, "Create", [typeof(CardModel), typeof(Player)])
+                : null;
+            if (_predictedCreate == null)
+            {
+                if (!_glimpseMirrorWarned)
+                {
+                    _glimpseMirrorWarned = true;
+                    Main.Log.Warn($"[{Main.ModId}] 彼岸一瞥预测：找不到 PredictedCard.Create，跳过预测");
+                }
+
+                return;
+            }
+
+            int count = card.DynamicVars.Cards.IntValue;
+            if (count <= 0) return;
+
+            CardModel canonicalSoul = ModelDb.Card<Soul>();
+            List<object> predicted = [];
+
+            for (int i = 0; i < count; i++)
+            {
+                CardModel soul = canonicalSoul.ToMutable();
+                soul.Owner = owner;
+
+                int index = stream.NextInt(SoulEnchantmentRoll.PoolSize);
+                EnchantmentModel enchantment = SoulEnchantmentRoll.CanonicalAt(index).ToMutable();
+
+                try
+                {
+                    if (enchantment.CanEnchant(soul))
+                    {
+                        soul.EnchantInternal(enchantment, 1m);
+                        enchantment.ModifyCard();
+                        soul.FinalizeUpgradeInternal();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Main.Log.Warn($"[{Main.ModId}] 彼岸一瞥预测：附魔 {enchantment.Id} 失败（{ex.Message}），用未附魔的灵魂代替");
+                }
+
+                object? entry = _predictedCreate.Invoke(null, [soul, owner]);
+                if (entry != null) predicted.Add(entry);
+            }
+
+            if (predicted.Count == 0) return;
+
+            _addGenerated ??= simulator.GetType()
+                .GetMethods(BindingFlags.Instance | BindingFlags.Public)
+                .FirstOrDefault(m => m.Name == "AddGeneratedCardsToCombat" && m.GetParameters().Length >= 3);
+            if (_addGenerated == null) return;
+
+            _addGenerated.Invoke(simulator, BuildArgsSmart(_addGenerated,
+            [
+                (predicted.GetType(), predicted),
+                (typeof(PileType), PileType.Draw),
+                (typeof(Player), owner),
+                (typeof(CardPilePosition), CardPilePosition.Bottom)
+            ]));
+
+            if (!_glimpseMirrorCalled)
+            {
+                _glimpseMirrorCalled = true;
+                Main.Log.Info($"[{Main.ModId}] 彼岸一瞥预测：镜像已被调用（会显示抽牌堆里灵魂的附魔）");
+            }
+        }
+        catch (Exception ex)
+        {
+            Main.Log.Warn($"[{Main.ModId}] 彼岸一瞥预测镜像出错（忽略）：{ex.Message}");
+        }
+    }
+
+    private static MethodInfo? _predictedCreate;
+    private static bool _glimpseMirrorWarned;
+    private static bool _glimpseMirrorCalled;
 
     /// <summary>按指定方法的返回类型把 <see cref="IEnumerable{T}"/> 实体化成 <c>List&lt;T&gt;</c>。</summary>
     private static object? ToListOf(MethodInfo method, object source)
@@ -437,6 +711,46 @@ internal static class RandomForeseerCompat
                     ? Activator.CreateInstance(parameters[i].ParameterType)
                     : null;
             }
+        }
+
+        return args;
+    }
+
+    /// <summary>
+    /// 按「形参类型」装配反射参数：给一组 (类型, 值)，每个形参取第一个类型能赋进去的值；
+    /// 没有匹配的走默认值。这样对方改形参顺序也不怕。
+    /// </summary>
+    private static object?[] BuildArgsSmart(MethodInfo method, (Type Type, object? Value)[] values)
+    {
+        ParameterInfo[] parameters = method.GetParameters();
+        object?[] args = new object?[parameters.Length];
+
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            Type parameterType = parameters[i].ParameterType;
+            object? chosen = null;
+            bool matched = false;
+
+            foreach ((Type type, object? value) in values)
+            {
+                if (value == null) continue;
+                if (!parameterType.IsAssignableFrom(type)) continue;
+
+                chosen = value;
+                matched = true;
+                break;
+            }
+
+            if (!matched)
+            {
+                chosen = parameters[i].HasDefaultValue
+                    ? parameters[i].DefaultValue
+                    : (parameterType.IsValueType ? Activator.CreateInstance(parameterType) : null);
+
+                Main.Log.Warn($"[{Main.ModId}] 预测镜像：{method.Name} 的第 {i + 1} 个参数（{parameterType.Name}）没有可用值，用默认值");
+            }
+
+            args[i] = chosen;
         }
 
         return args;

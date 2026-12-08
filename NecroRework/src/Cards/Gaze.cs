@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -11,20 +11,20 @@ using MegaCrit.Sts2.Core.Models.Powers;
 namespace NecroRework.Cards;
 
 /// <summary>
-/// 凝望：1 费技能（罕见）。下回合获得 2 点费用，并额外抽 1（2）张牌。
+/// 凝望：2 费技能（罕见）。下回合获得 3（4）点费用，并额外抽 2（3）张牌。
 /// 这张牌被消耗时同样触发完整效果。
 /// </summary>
 public sealed class Gaze : CardModel
 {
     public Gaze()
-        : base(1, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
+        : base(2, CardType.Skill, CardRarity.Uncommon, TargetType.Self)
     {
     }
 
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
-        new EnergyVar(1),
-        new CardsVar(1),
+        new EnergyVar(3),
+        new CardsVar(2),
     ];
 
     // 卡面写「消耗」，这张牌本身没有消耗关键词（是被消耗时触发），所以手动挂词条；

@@ -27,6 +27,14 @@ internal static class SoulEnchantmentRoll
         () => ModelDb.Enchantment<Slither>(),
     ];
 
+    internal static int PoolSize => Pool.Length;
+
+    /// <summary>随机数预测的镜像要用同一套池子；这里是按下标取（池子顺序即随机下标）。</summary>
+    internal static EnchantmentModel CanonicalAt(int index)
+    {
+        return Pool[((index % Pool.Length) + Pool.Length) % Pool.Length]();
+    }
+
     internal static void ApplyRandom(CardModel card, Player? roller)
     {
         try

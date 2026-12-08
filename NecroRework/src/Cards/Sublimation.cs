@@ -26,6 +26,9 @@ public sealed class Sublimation : CardModel
 
     private static readonly HashSet<CardModel> PlayedCards = new(ReferenceEqualityComparer.Instance);
 
+    /// <summary>本场战斗里「进过手牌」的升华。用来支持「丢弃后再抽到 / 被消耗后用回眸捞回来」也加费。</summary>
+    private static readonly HashSet<CardModel> EnteredHand = new(ReferenceEqualityComparer.Instance);
+
     public Sublimation()
         : base(1, CardType.Attack, CardRarity.Uncommon, TargetType.AnyEnemy)
     {
@@ -58,6 +61,11 @@ public sealed class Sublimation : CardModel
     }
 
     public static bool HasBeenPlayed(CardModel card) => PlayedCards.Contains(card);
+
+    /// <summary>记一次「这张牌进手牌了」。返回 true 表示它之前已经进过手牌（也就是这是再次抽到）。</summary>
+    public static bool MarkEnteredHand(CardModel card) => !EnteredHand.Add(card);
+
+    public static bool HasEnteredHand(CardModel card) => EnteredHand.Contains(card);
 
     public static decimal DamageOf(CardModel card)
     {

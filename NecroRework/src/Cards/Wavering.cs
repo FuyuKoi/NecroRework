@@ -57,13 +57,18 @@ public sealed class Wavering : CardModel
         }
 
         // 弃完之后再挑虚无牌：剩下的手牌里随机一张。
+        // 只挑「打得出、而且真的花钱」的：不可打出的牌减费没意义，0 费牌减了还是 0。
         var hand = PileType.Hand.GetPile(Owner);
         var candidates = hand == null
             ? []
-            : hand.Cards.Where(c => c.Keywords.Contains(CardKeyword.Ethereal)).ToList();
+            : hand.Cards
+                .Where(c => c.Keywords.Contains(CardKeyword.Ethereal))
+                .Where(c => !c.Keywords.Contains(CardKeyword.Unplayable))
+                .Where(c => c.EnergyCost.GetWithModifiers(CostModifiers.Local) > 0)
+                .ToList();
         if (candidates.Count == 0)
         {
-            Main.Log.Info($"[{Main.ModId}] 飘摇不定：手牌里没有虚无牌，跳过减费");
+            Main.Log.Info($"[{Main.ModId}] 飘摇不定：手牌里没有可减费的虚无牌，跳过");
             return;
         }
 

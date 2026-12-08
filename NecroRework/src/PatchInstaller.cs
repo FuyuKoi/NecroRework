@@ -169,6 +169,9 @@ internal static class PatchInstaller
         // 升华：抽牌加费 + 耗能变化折算伤害
         Safe("升华记账", () => SublimationTracker.Install(harmony));
 
+        // 刺破帷幕的获得 / 失去也算升华的一次耗能变化
+        Safe("刺破帷幕记账", () => VeilCostTracker.Install(harmony));
+
         // 调试卡「飘荡实验」不进任何获取渠道
         Safe("调试卡过滤", () => TestCardFilter.Install(harmony));
 

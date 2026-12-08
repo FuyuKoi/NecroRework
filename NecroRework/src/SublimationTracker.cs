@@ -1,6 +1,13 @@
+using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading.Tasks;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Entities.Players;
+using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Hooks;
 using MegaCrit.Sts2.Core.Models;
 using NecroRework.Cards;
@@ -46,6 +53,9 @@ internal static class SublimationTracker
 
         /// <summary>本次抽牌由「蛇行 / 混乱」重掷折算出来的增伤步数（0~2）。</summary>
         public int RandomizedSteps;
+
+        /// <summary>这次抽牌「之前」它是不是已经进过手牌（= 这是再次抽到）。</summary>
+        public bool SeenBeforeThisEntry;
     }
 
     private static readonly ConditionalWeakTable<CardModel, CostState> CostStates = new();
@@ -55,6 +65,12 @@ internal static class SublimationTracker
 
     /// <summary>我们自己主动查询耗能时不要再触发记账（否则自己咬自己）。</summary>
     private static bool _inOwnQuery;
+
+    /// <summary>我们自己主动改耗能时不要再被「费用修改」补丁记成一次变化。</summary>
+    internal static bool Suppress;
+
+    /// <summary>正在执行 CardPileCmd.Draw（抽牌）的层数；抽牌以外方式进手牌才走「回眸」那条记费。</summary>
+    private static int _drawDepth;
 
     public static void Install(Harmony harmony)
     {
@@ -105,6 +121,54 @@ internal static class SublimationTracker
             Main.Log.Error($"[{Main.ModId}] 升华记账：耗能轮询失败: {e}");
         }
 
+        // 任何「往耗能上加修正」的动作都算一次变化，即使这张牌不在手牌上
+        // （例：预借时间上升算一次、回合结束时下降再算一次）。
+        try
+        {
+            MethodInfo? modifierPostfix = AccessTools.Method(typeof(SublimationTracker), nameof(CostModifierPostfix));
+
+            foreach (string name in CostModifierMethods)
+            {
+                MethodInfo? modifier = AccessTools.Method(typeof(CardEnergyCost), name);
+                if (modifier == null || modifierPostfix == null) continue;
+
+                harmony.Patch(modifier, postfix: new HarmonyMethod(modifierPostfix));
+            }
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 升华记账：费用修改补丁失败: {e}");
+        }
+
+        // 不是「抽牌」而是被塞回手牌（回眸这类）也要算「再抽到」。
+        try
+        {
+            MethodInfo? addToHand = AccessTools.Method(typeof(CardPileCmd), nameof(CardPileCmd.Add),
+            [
+                typeof(CardModel), typeof(PileType), typeof(CardPilePosition), typeof(AbstractModel), typeof(bool)
+            ]);
+
+            MethodInfo? draw = AccessTools.Method(typeof(CardPileCmd), nameof(CardPileCmd.Draw),
+                [typeof(PlayerChoiceContext), typeof(decimal), typeof(Player), typeof(bool)]);
+
+            if (addToHand != null)
+            {
+                harmony.Patch(addToHand, postfix: new HarmonyMethod(
+                    AccessTools.Method(typeof(SublimationTracker), nameof(AddToHandPostfix))));
+            }
+
+            if (draw != null)
+            {
+                harmony.Patch(draw,
+                    prefix: new HarmonyMethod(AccessTools.Method(typeof(SublimationTracker), nameof(DrawPrefix))),
+                    postfix: new HarmonyMethod(AccessTools.Method(typeof(SublimationTracker), nameof(DrawPostfix))));
+            }
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 升华记账：进手牌补丁失败: {e}");
+        }
+
         // 蛇行 / 混乱（蛇眼）在 AfterCardDrawn 里重掷耗能。改成「先结算升华的 +1，再让它重掷」，
         // 于是最终耗能必定落在 0~3（对玩家有利），但这一次抽牌算两次耗能变化。
         try
@@ -143,12 +207,20 @@ internal static class SublimationTracker
             state.RandomizedThisDraw = true;
 
             if (state.PlayedBonusApplied) return;
-            if (!Sublimation.HasBeenPlayed(card)) return;
+            if (!state.SeenBeforeThisEntry) return;
 
             state.PlayedBonusApplied = true;
             state.BonusChanged = false;
-            card.EnergyCost.AddThisCombat(1);
-            card.InvokeEnergyCostChanged();
+            Suppress = true;
+            try
+            {
+                card.EnergyCost.AddThisCombat(1);
+                card.InvokeEnergyCostChanged();
+            }
+            finally
+            {
+                Suppress = false;
+            }
 
             int afterBonus = QueryCost(card);
             state.AfterBonus = afterBonus;
@@ -182,6 +254,120 @@ internal static class SublimationTracker
         }
     }
 
+    private static readonly string[] CostModifierMethods =
+    [
+        "AddThisCombat", "SetThisCombat",
+        "AddThisTurn", "SetThisTurn",
+        "AddUntilPlayed", "SetUntilPlayed",
+    ];
+
+    /// <summary>
+    /// 往耗能上加修正的那一刻就同步一次（这些 API 不关心牌在哪个堆，
+    /// 所以「预借时间」这种全局改费也能在牌不在手牌时记到）。
+    /// </summary>
+    private static void CostModifierPostfix(CardEnergyCost __instance)
+    {
+        if (!NecroSettings.CardReworks || Suppress) return;
+
+        try
+        {
+            CardModel? card = CardRef(__instance);
+            if (card is not Sublimation) return;
+
+            ReconcileCostChange(card, "耗能修正");
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 升华耗能修正记账失败: {e.Message}");
+        }
+    }
+
+    /// <summary>拿当前耗能和缓存比对，变了就记 1 步（一次跳几点都只算一次）。</summary>
+    internal static void ReconcileCostChange(CardModel card, string reason)
+    {
+        CostState state = StateOf(card);
+        int now = QueryCost(card);
+
+        if (!state.Initialized)
+        {
+            state.Value = now;
+            state.Initialized = true;
+            return;
+        }
+
+        if (now == state.Value) return;
+
+        int before = state.Value;
+        state.Value = now;
+        Sublimation.AddCostSteps(card, 1);
+
+        Main.Log.Info($"[{Main.ModId}] 升华：{reason} 耗能 {before} → {now}，记 1 步（共 {Sublimation.CostStepsOf(card)} 步）");
+    }
+
+    private static void DrawPrefix() => _drawDepth++;
+
+    private static void DrawPostfix(ref Task<IEnumerable<CardModel>> __result) => __result = DecrementDraw(__result);
+
+    private static async Task<IEnumerable<CardModel>> DecrementDraw(Task<IEnumerable<CardModel>> original)
+    {
+        try
+        {
+            return await original;
+        }
+        finally
+        {
+            _drawDepth = Math.Max(0, _drawDepth - 1);
+        }
+    }
+
+    /// <summary>
+    /// 回眸这类「不经过抽牌就被塞回手牌」的入口：第一次进手牌只做标记，
+    /// 之后每次再进手牌都按「再抽到 +1」结算并记 1 步。
+    /// </summary>
+    private static void AddToHandPostfix(CardModel card, PileType newPileType)
+    {
+        if (!NecroSettings.CardReworks) return;
+        if (newPileType != PileType.Hand) return;
+        if (_drawDepth > 0) return;
+        if (card is not Sublimation) return;
+
+        try
+        {
+            bool seen = Sublimation.MarkEnteredHand(card);
+            if (!seen) return;
+
+            int before = QueryCost(card);
+
+            Suppress = true;
+            try
+            {
+                card.EnergyCost.AddThisCombat(1);
+                card.InvokeEnergyCostChanged();
+            }
+            finally
+            {
+                Suppress = false;
+            }
+
+            int after = QueryCost(card);
+
+            CostState state = StateOf(card);
+            state.Value = after;
+            state.Initialized = true;
+
+            if (after != before)
+            {
+                Sublimation.AddCostSteps(card, 1);
+            }
+
+            Main.Log.Info($"[{Main.ModId}] 升华：非抽牌方式进手牌（{card.Id}），耗能 {before} → {after}，记 {(after != before ? 1 : 0)} 步（共 {Sublimation.CostStepsOf(card)} 步）");
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 升华进手牌记账失败: {e.Message}");
+        }
+    }
+
     private static CostState StateOf(CardModel card)
     {
         if (!CostStates.TryGetValue(card, out CostState state))
@@ -205,6 +391,7 @@ internal static class SublimationTracker
             CostState state = StateOf(card);
             state.DrawStart = QueryCost(card);
             state.InDraw = true;
+            state.SeenBeforeThisEntry = Sublimation.MarkEnteredHand(card);
         }
         catch (Exception e)
         {
@@ -227,11 +414,19 @@ internal static class SublimationTracker
             bool randomized = state.RandomizedThisDraw;
             state.RandomizedThisDraw = false;
 
-            if (!randomized && Sublimation.HasBeenPlayed(__instance))
+            if (!randomized && state.SeenBeforeThisEntry)
             {
                 // 没有蛇行 / 混乱时，这里追加的 Relative(+1) 会正常累积。
-                __instance.EnergyCost.AddThisCombat(1);
-                __instance.InvokeEnergyCostChanged();
+                Suppress = true;
+                try
+                {
+                    __instance.EnergyCost.AddThisCombat(1);
+                    __instance.InvokeEnergyCostChanged();
+                }
+                finally
+                {
+                    Suppress = false;
+                }
             }
 
             int end = QueryCost(__instance);
@@ -323,6 +518,25 @@ internal static class SublimationTracker
         finally
         {
             _inOwnQuery = false;
+        }
+    }
+
+    /// <summary>
+    /// 外部已经把「一次耗能变化」记过帐时（刺破帷幕获得 / 失去），把基准值同步到当前耗能，
+    /// 免得随后的耗能查询又比对出一次变化、重复加伤。
+    /// </summary>
+    internal static void ResyncCost(CardModel card)
+    {
+        try
+        {
+            int now = QueryCost(card);
+            CostState state = StateOf(card);
+            state.Value = now;
+            state.Initialized = true;
+        }
+        catch (Exception e)
+        {
+            Main.Log.Error($"[{Main.ModId}] 升华耗能基准同步失败: {e.Message}");
         }
     }
 }

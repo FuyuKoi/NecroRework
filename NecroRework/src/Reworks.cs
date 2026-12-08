@@ -398,6 +398,11 @@ internal static class Reworks
                 (DynamicVar)new PowerVar<WeakPower>(1m)
             };
         },
+        [typeof(Undeath)] = (CardModel _) =>
+        {
+            // 不死：原版 7 点格挡（升级 +2 → 9），这里两个数值都下调 1 → 6 / 8
+            return new DynamicVar[1] { (DynamicVar)new BlockVar(6m, (ValueProp)4) };
+        },
         [typeof(CaptureSpirit)] = (CardModel _) =>
         {
             return new DynamicVar[3]
