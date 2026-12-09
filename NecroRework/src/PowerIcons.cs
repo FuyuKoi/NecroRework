@@ -1,4 +1,4 @@
-﻿using Godot;
+using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
@@ -536,11 +536,26 @@ internal static class PowerIcons
             }
         }
 
-        // 借原版图标的自制能力（紧追不放 / 冥灯等）：模型层默认实现按 Id 去图集里找
-        // xxx_power.tres，找不到就是空白。这里补一次「借用原版能力的图标」。
-        if (__result == null && __instance is PowerModel model)
+        // 统一兜底（这是「图标动画用错/丢失图标」的修复点）：
+        // 原版 getter 在找不到我们这张自制能力的图集时会返回 MissingIconPath 的「丢失图标」贴图，
+        // 它**不是 null**，所以旧写法 `if (__result == null)` 永远不触发，
+        // 于是打出能力时那段「大图标缩小消失」的动画就会显示成丢失图标（倒数计时就是典型）。
+        // 现在不再看 null，而是：有自制图就用自制图；没有就整套借原版对应能力的图标。
+        if (__instance is PowerModel model)
         {
-            __result = VanillaPowerFor(model)?.Icon;
+            Texture2D? customIcon = ResolveIcon(model);
+            if (customIcon != null)
+            {
+                __result = customIcon;
+            }
+            else
+            {
+                PowerModel? vanilla = VanillaPowerFor(model);
+                if (vanilla != null && !ReferenceEquals(vanilla, model) && vanilla.Icon != null)
+                {
+                    __result = vanilla.Icon;
+                }
+            }
         }
     }
 
@@ -683,11 +698,23 @@ internal static class PowerIcons
             }
         }
 
-        // 借原版图标的自制能力（紧追不放 / 冥灯等）：模型层默认实现按 Id 去图集里找
-        // xxx_power.tres，找不到就是空白。这里补一次「借用原版能力的图标」。
-        if (__result == null && __instance is PowerModel model)
+        // 同上：大图标也必须在「拿到的是丢失图标贴图」时照样换成可用图标，
+        // 否则打出能力时的缩小动画就是一片丢失图标。
+        if (__instance is PowerModel model)
         {
-            __result = VanillaPowerFor(model)?.BigIcon;
+            Texture2D? customIcon = ResolveBigIcon(model);
+            if (customIcon != null)
+            {
+                __result = customIcon;
+            }
+            else
+            {
+                PowerModel? vanilla = VanillaPowerFor(model);
+                if (vanilla != null && !ReferenceEquals(vanilla, model) && vanilla.BigIcon != null)
+                {
+                    __result = vanilla.BigIcon;
+                }
+            }
         }
     }
 

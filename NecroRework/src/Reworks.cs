@@ -203,10 +203,11 @@ internal static class Reworks
         },
         [typeof(DevourLife)] = (CardModel _) =>
         {
-            return new DynamicVar[2]
+            return new DynamicVar[3]
             {
                 (DynamicVar)new PowerVar<DevourLifeReworkPower>(1m),
-                (DynamicVar)new EnergyVar(1)
+                (DynamicVar)new EnergyVar(1),
+                (DynamicVar)new IntVar("Strength", 1m)
             };
         },
         // 灰烬之灵：保留原版键名 BlockOnExhaust（原版 OnUpgrade 会读它，缺了升级会抛
@@ -245,7 +246,7 @@ internal static class Reworks
                 (DynamicVar)new EnergyVar(1)
             };
         },
-        [typeof(Oblivion)] = (CardModel _) => new DynamicVar[1] { (DynamicVar)(object)new PowerVar<DoomPower>(4m) },
+        [typeof(Oblivion)] = (CardModel _) => new DynamicVar[1] { (DynamicVar)(object)new PowerVar<DoomPower>(5m) },
         [typeof(NegativePulse)] = (CardModel _) =>
         {
             return new DynamicVar[3]
@@ -325,7 +326,7 @@ internal static class Reworks
             {
                 (DynamicVar)new CalculationBaseVar(0m),
                 (DynamicVar)new CalculationExtraVar(1m),
-                (DynamicVar)new HealVar(5m),
+                (DynamicVar)new HealVar(9m),
                 (DynamicVar)new SummonVar(0m),
                 (DynamicVar)((CalculatedVar)new CalculatedBlockVar((ValueProp)8)).WithMultiplier((Func<CardModel, Creature, decimal>)((CardModel card, Creature? val) => SpurBlockPreview(card)))
             };
@@ -355,7 +356,7 @@ internal static class Reworks
             return new DynamicVar[3]
             {
                 (DynamicVar)new PowerVar<CalcifyPower>(4m),
-                (DynamicVar)new BlockVar(4m, (ValueProp)4),
+                (DynamicVar)new BlockVar(3m, (ValueProp)4),
                 (DynamicVar)new SummonVar(2m)
             };
         },
@@ -365,7 +366,7 @@ internal static class Reworks
             {
                 (DynamicVar)new CalculationBaseVar(0m),
                 (DynamicVar)new CalculationExtraVar(1m),
-                (DynamicVar)new PowerVar<DoomPower>(9m),
+                (DynamicVar)new PowerVar<DoomPower>(10m),
                 (DynamicVar)((CalculatedVar)new CalculatedBlockVar((ValueProp)8)).WithMultiplier((Func<CardModel, Creature, decimal>)((CardModel card, Creature? val) => CleanseBlockPreview(card)))
             };
         },
@@ -708,6 +709,9 @@ internal static class Reworks
         },
         [typeof(Spur)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
         {
+            // 玩家先固定获得 1 点力量（升级不改变），再走「回复奥斯提 → 按本回合已回复量给格挡」。
+            await PowerCmd.Apply<StrengthPower>(ctx, card.Owner.Creature, 1m, card.Owner.Creature, card, false);
+
             Creature osty = card.Owner.Osty;
             if (osty != null && osty.IsAlive)
             {
@@ -753,6 +757,7 @@ internal static class Reworks
         [typeof(Calcify)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
         {
             await CreatureCmd.TriggerAnim(card.Owner.Creature, "PowerUp", card.Owner.Character.PowerUpAnimDelay);
+            CalcifyGuard.CountPlay(card.Owner.Creature);
             await PowerCmd.Apply<CalcifyPower>(ctx, card.Owner.Creature, card.DynamicVars["CalcifyPower"].BaseValue, card.Owner.Creature, card, false);
             CalcifyGuard.Add(card.Owner.Creature, ((DynamicVar)card.DynamicVars.Block).BaseValue);
             CalcifyGuard.AddSummon(card.Owner.Creature, ((DynamicVar)card.DynamicVars.Summon).BaseValue);
@@ -830,7 +835,8 @@ internal static class Reworks
         [typeof(DevourLife)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
         {
             await CreatureCmd.TriggerAnim(card.Owner.Creature, "PowerUp", card.Owner.Character.PowerUpAnimDelay);
-            await PowerCmd.Apply<DevourLifeReworkPower>(ctx, card.Owner.Creature, 1m, card.Owner.Creature, card, false);
+            DevourLifeReworkPower power = await PowerCmd.Apply<DevourLifeReworkPower>(ctx, card.Owner.Creature, 1m, card.Owner.Creature, card, false);
+            power?.AddStack(card.IsUpgraded);
         },
         [typeof(SpiritOfAsh)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
         {
@@ -879,6 +885,38 @@ internal static class Reworks
                         await CreatureCmd.Damage(ctx, osty2, num, (ValueProp)6, card, play);
                     }
                 }
+            }
+        },
+        // 雕琢打击：升级后除了原版的 +3 伤害，还能多选一张牌上虚无。
+        [typeof(SculptingStrike)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
+        {
+            if (play.Target == null)
+            {
+                return;
+            }
+
+            await DamageCmd.Attack(card.DynamicVars.Damage.BaseValue)
+                .FromCard(card, play)
+                .Targeting(play.Target)
+                .WithHitFx("vfx/vfx_attack_slash", (string)null, (string)null)
+                .Execute(ctx);
+
+            int picks = card.IsUpgraded ? 2 : 1;
+
+            LocString prompt = card.IsUpgraded
+                ? new LocString("cards", "SCULPTING_STRIKE.selectionPromptUpgraded")
+                : new LocString("cards", "SCULPTING_STRIKE.selectionScreenPrompt");
+
+            IEnumerable<CardModel> chosen = await CardSelectCmd.FromHand(
+                ctx,
+                card.Owner,
+                new CardSelectorPrefs(prompt, picks),
+                (CardModel c) => !c.GetKeywordsWithSources(KeywordSources.Local).Contains(CardKeyword.Ethereal),
+                card);
+
+            foreach (CardModel pick in chosen)
+            {
+                CardCmd.ApplyKeyword(pick, CardKeyword.Ethereal);
             }
         },
         [typeof(DrainPower)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
@@ -1297,6 +1335,11 @@ internal static class Reworks
 
     public static readonly Dictionary<Type, Action<CardModel>> UpgradeReplace = new Dictionary<Type, Action<CardModel>>
     {
+        // Oblivion: base 5, vanilla upgrade would add +1 (6). Replace it with +2 -> 7.
+        [typeof(Oblivion)] = (CardModel card) =>
+        {
+            ((DynamicVar)card.DynamicVars.Doom).UpgradeValueBy(2m);
+        },
         // 灰烬之灵：整段替换（只降费）。原版 OnUpgrade 会读 BlockOnExhaust 再 +1，
         // 我们不想改格挡，所以必须整段接管，否则升级会变成 0 费 + 4 格挡。
         [typeof(SpiritOfAsh)] = (CardModel card) =>
@@ -1344,9 +1387,11 @@ internal static class Reworks
         {
             card.DynamicVars["EnemyStrengthLoss"].UpgradeValueBy(2m);
         },
+        // 吞噬生命升级不再减费（敲前敲后都是 1 费），改为每次触发 1 → 2 费、1 → 2 力量。
         [typeof(DevourLife)] = (CardModel card) =>
         {
-            card.EnergyCost.UpgradeBy(-1);
+            card.DynamicVars.Energy.UpgradeValueBy(1m);
+            card.DynamicVars["Strength"].UpgradeValueBy(1m);
         },
         // [typeof(SpiritOfAsh)] 升级改到 UpgradeReplace（原版 OnUpgrade 读 BlockOnExhaust 还会额外 +1，
         // 而我们只想降费），见下方 UpgradeReplace。
@@ -1371,7 +1416,7 @@ internal static class Reworks
         // },
         [typeof(Spur)] = (CardModel card) =>
         {
-            ((DynamicVar)card.DynamicVars.Heal).UpgradeValueBy(3m);
+            ((DynamicVar)card.DynamicVars.Heal).UpgradeValueBy(6m);
         },
         [typeof(CaptureSpirit)] = (CardModel card) =>
         {
@@ -1406,15 +1451,15 @@ internal static class Reworks
             ((DynamicVar)card.DynamicVars.Block).UpgradeValueBy(3m);
             card.DynamicVars.Doom.UpgradeValueBy(4m);
         },
+        // 钙化：升级只减 1 费，数值不再增加，也不再额外给能力层数。
         [typeof(Calcify)] = (CardModel card) =>
         {
-            card.DynamicVars["CalcifyPower"].UpgradeValueBy(2m);
-            ((DynamicVar)card.DynamicVars.Block).UpgradeValueBy(1m);
-            ((DynamicVar)card.DynamicVars.Summon).UpgradeValueBy(1m);
+            card.EnergyCost.UpgradeBy(-1);
         },
+        // 洁净：升级 12 → 18（+6）
         [typeof(Cleanse)] = (CardModel card) =>
         {
-            ((DynamicVar)card.DynamicVars.Doom).UpgradeValueBy(3m);
+            ((DynamicVar)card.DynamicVars.Doom).UpgradeValueBy(5m);
         },
         [typeof(DrainPower)] = (CardModel card) =>
         {
@@ -1425,7 +1470,7 @@ internal static class Reworks
         {
             ((DynamicVar)card.DynamicVars.OstyDamage).UpgradeValueBy(2m);
         },
-        [typeof(BansheesCry)] = (CardModel card) =>
+                [typeof(BansheesCry)] = (CardModel card) =>
         {
             ((DynamicVar)card.DynamicVars.Damage).UpgradeValueBy(8m);
         },
@@ -1514,7 +1559,12 @@ internal static class Reworks
             HoverTipFactory.Static(StaticHoverTip.SummonDynamic, new DynamicVar[1] { (DynamicVar)card.DynamicVars.Summon })
         },
         // 增生：卡面写「格挡」。
-        [typeof(Spur)] = (CardModel _) => new IHoverTip[1] { HoverTipFactory.Static(StaticHoverTip.Block) },
+        [typeof(Spur)] = (CardModel _) => new IHoverTip[2] { HoverTipFactory.Static(StaticHoverTip.Block), HoverTipFactory.FromPower<StrengthPower>() },
+        [typeof(DevourLife)] = (CardModel card) => new IHoverTip[2]
+        {
+            HoverTipFactory.ForEnergy(card),
+            HoverTipFactory.FromPower<StrengthPower>()
+        },
         // 洁净：卡面写「灾厄」「格挡」「消耗」。
         [typeof(Cleanse)] = (CardModel card) => new IHoverTip[3]
         {
@@ -1608,11 +1658,22 @@ internal static class Reworks
         // 苦难：卡面写「虚弱」。
         [typeof(Misery)] = (CardModel _) => new IHoverTip[1] { HoverTipFactory.FromPower<WeakPower>() },
         // 钙化：卡面写「格挡」。
-        [typeof(Calcify)] = (CardModel _) => new IHoverTip[1] { HoverTipFactory.Static(StaticHoverTip.Block) },
+        [typeof(Calcify)] = (CardModel card) => new IHoverTip[3]
+        {
+            HoverTipFactory.Static(StaticHoverTip.Block),
+            HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
+            HoverTipFactory.Static(StaticHoverTip.SummonDynamic, new DynamicVar[1] { (DynamicVar)card.DynamicVars.Summon })
+        },
         // 死亡之舞：卡面写「格挡」。
         [typeof(DanseMacabre)] = (CardModel _) => new IHoverTip[1] { HoverTipFactory.Static(StaticHoverTip.Block) },
         // 灵魂风暴：卡面写「飘荡」，挂附魔词条。
-        [typeof(SoulStorm)] = (CardModel _) => HoverTipFactory.FromEnchantment<DriftEnchantment>(),
+        // Soul Storm prints the soul cards, so show both Soul and Soul+ next to Drift.
+        [typeof(SoulStorm)] = (CardModel _) =>
+        [
+            HoverTipFactory.FromCard<Soul>(),
+            HoverTipFactory.FromCard<Soul>(true),
+            .. HoverTipFactory.FromEnchantment<DriftEnchantment>()
+        ],
         // 吊杀：卡面写「虚弱」。
         [typeof(Hang)] = (CardModel _) => new IHoverTip[1] { HoverTipFactory.FromPower<WeakPower>() }
     };

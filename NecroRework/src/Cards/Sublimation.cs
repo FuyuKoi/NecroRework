@@ -11,16 +11,19 @@ namespace NecroRework.Cards;
 
 /// <summary>
 /// 升华：1 费攻击（罕见/蓝卡），虚无。
-/// 造成 16 点伤害；这张牌的耗能每变化一次（不论一次跳几点），本场战斗中的伤害就 +8（升级 +12）。
+/// 造成 2 点伤害 8 次；这张牌的耗能每变化一次（不论一次跳几点），本场战斗中的攻击段数 +4（升级 +6）。
+/// 伤害不再成长，成长全部落在「段数」上。
 /// 打出过一次之后，每次再抽到这张牌，它的耗能永久 +1。
 /// </summary>
 public sealed class Sublimation : CardModel
 {
-    public const decimal BaseDamage = 16m;
+    public const decimal BaseDamage = 2m;
 
-    public const decimal DamagePerCostStep = 8m;
+    public const int BaseHits = 8;
 
-    public const decimal DamagePerCostStepUpgraded = 12m;
+    public const decimal HitsPerCostStep = 4m;
+
+    public const decimal HitsPerCostStepUpgraded = 6m;
 
     private static readonly ConditionalWeakTable<CardModel, StrongBox<int>> StepTable = new();
 
@@ -38,9 +41,8 @@ public sealed class Sublimation : CardModel
 
     protected override IEnumerable<DynamicVar> CanonicalVars =>
     [
-        new CalculationBaseVar(BaseDamage),
-        new ExtraDamageVar(DamagePerCostStep),
-        new CalculatedDamageVar(ValueProp.Move).WithMultiplier((CardModel card, Creature _) => CostStepsOf(card)),
+        new DamageVar(BaseDamage, ValueProp.Move),
+        new HitCountVar(BaseHits),
         // 只为让描述里的 {Energy:energyIcons()} 能画出能量图标（数值固定 1，卡面不显示）。
         new EnergyVar(1),
     ];
@@ -67,10 +69,11 @@ public sealed class Sublimation : CardModel
 
     public static bool HasEnteredHand(CardModel card) => EnteredHand.Contains(card);
 
-    public static decimal DamageOf(CardModel card)
+    /// <summary>这一下的攻击段数：基础 8 次，每次耗能变化 +4（升级 +6）。</summary>
+    public static int HitsOf(CardModel card)
     {
-        decimal perStep = card.IsUpgraded ? DamagePerCostStepUpgraded : DamagePerCostStep;
-        return BaseDamage + (CostStepsOf(card) * perStep);
+        decimal perStep = card.IsUpgraded ? HitsPerCostStepUpgraded : HitsPerCostStep;
+        return (int)(BaseHits + (CostStepsOf(card) * perStep));
     }
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -79,7 +82,8 @@ public sealed class Sublimation : CardModel
 
         PlayedCards.Add(this);
 
-        await DamageCmd.Attack(DamageOf(this))
+        await DamageCmd.Attack(DynamicVars.Damage.BaseValue)
+            .WithHitCount(HitsOf(this))
             .FromCard(this, cardPlay)
             .Targeting(target)
             .WithHitFx("vfx/vfx_attack_slash")
@@ -88,6 +92,7 @@ public sealed class Sublimation : CardModel
 
     protected override void OnUpgrade()
     {
-        DynamicVars.ExtraDamage.UpgradeValueBy(DamagePerCostStepUpgraded - DamagePerCostStep);
+        // 升级只把「每次耗能变化 +4 段」提升到 +6 段，基础伤害与基础段数不变，
+        // 这个差值由 HitsOf 里的 IsUpgraded 判断处理，这里不需要改任何 DynamicVar。
     }
 }

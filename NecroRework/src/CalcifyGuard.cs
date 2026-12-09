@@ -28,6 +28,9 @@ internal static class CalcifyGuard
     /// <summary>每个玩家「每消耗一张牌召唤几张」（同样随钙化层数累加）。</summary>
     private static readonly ConditionalWeakTable<Creature, StrongBox<decimal>> Summons = new();
 
+    /// <summary>Cards played this combat (the icon counter shows this).</summary>
+    private static readonly ConditionalWeakTable<Creature, StrongBox<int>> Plays = new();
+
     public static void Add(Creature player, decimal block)
     {
         if (player == null || block <= 0m) return;
@@ -54,6 +57,19 @@ internal static class CalcifyGuard
     public static decimal SummonOf(Creature? creature)
     {
         return creature != null && Summons.TryGetValue(creature, out StrongBox<decimal>? box) ? box.Value : 0m;
+    }
+
+    /// <summary>Called right before the power is applied, so the icon already shows the new count.</summary>
+    public static void CountPlay(Creature? creature)
+    {
+        if (creature == null) return;
+        Plays.GetOrCreateValue(creature).Value += 1;
+    }
+
+    /// <summary>How many Calcify cards were played this combat (0 when never played).</summary>
+    public static int PlayCountOf(Creature? creature)
+    {
+        return creature != null && Plays.TryGetValue(creature, out StrongBox<int>? box) ? box.Value : 0;
     }
 
     /// <summary>
@@ -114,6 +130,7 @@ internal static class CalcifyGuard
     {
         Blocks.Clear();
         Summons.Clear();
+        Plays.Clear();
     }
 
     private static void AfterAttackPostfix(AttackCommand command)

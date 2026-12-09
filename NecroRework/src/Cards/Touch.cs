@@ -1,4 +1,4 @@
-﻿using MegaCrit.Sts2.Core.Commands;
+using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
@@ -10,7 +10,7 @@ namespace NecroRework.Cards;
 
 /// <summary>
 /// 触碰：2 费攻击（普通品质，升级后 1 费）。
-/// 奥斯提吸收你 50% 的灾厄 → 奥斯提失去 6 点生命值 → 奥斯提造成 6 点伤害 → 你获得 11 点格挡。
+/// 奥斯提吸收你 50% 的灾厄 → 奥斯提失去 4 点生命值 → 奥斯提造成 6 点伤害 → 你获得 11 点格挡。
 /// 奥斯提如果死在这 4 点生命值上，后续伤害与格挡都不会发生。
 /// </summary>
 public sealed class Touch : CardModel
@@ -18,7 +18,7 @@ public sealed class Touch : CardModel
     /// <summary>「失去生命值」的标准写法：不吃格挡、不吃力量，但仍算一次受到伤害。</summary>
     private const ValueProp HpLossProps = ValueProp.Unblockable | ValueProp.Unpowered | ValueProp.Move;
 
-    private const decimal OstyHpLoss = 6m;
+    private const decimal OstyHpLoss = 4m;
 
     public Touch()
         : base(2, CardType.Attack, CardRarity.Common, TargetType.AnyEnemy)

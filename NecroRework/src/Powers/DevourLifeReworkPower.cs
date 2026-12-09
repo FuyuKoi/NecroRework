@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using MegaCrit.Sts2.Core.Combat;
@@ -8,32 +8,50 @@ using MegaCrit.Sts2.Core.Entities.Creatures;
 using MegaCrit.Sts2.Core.Entities.Powers;
 using MegaCrit.Sts2.Core.GameActions.Multiplayer;
 using MegaCrit.Sts2.Core.HoverTips;
-using MegaCrit.Sts2.Core.Models;
-using MegaCrit.Sts2.Core.Models.Cards;
 using MegaCrit.Sts2.Core.Localization;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models;
+using MegaCrit.Sts2.Core.Models.Cards;
+using MegaCrit.Sts2.Core.Models.Powers;
 
 namespace NecroRework.Powers;
 
 /// <summary>
-/// 吞噬生命（重做）：每回合每打出 2 张「灵魂」，获得「层数」点费用。
-/// 重复打出这张能力会叠层 → 每次触发给更多的费用。
+/// 吞噬生命（重做）：每回合每打出 2 张「灵魂」，获得 1（升级 2）点费用和 1（升级 2）点力量。
+/// 重复打出这张能力会叠层 → 每次触发给得更多（每叠一张按那张牌自己的数值累加）。
 /// </summary>
 public sealed class DevourLifeReworkPower : PowerModel
 {
     private const int SoulsPerTrigger = 2;
 
+    private int _energyPerTrigger;
+    private int _strengthPerTrigger;
     private int _soulsThisTurn;
 
     public override PowerType Type => PowerType.Buff;
 
+    public override PowerStackType StackType => PowerStackType.Counter;
+
+    /// <summary>每次触发给多少费用（叠层累加，至少 1）。</summary>
+    public int EnergyPerTrigger => _energyPerTrigger <= 0 ? 1 : _energyPerTrigger;
+
+    /// <summary>每次触发给多少力量（叠层累加，至少 1）。</summary>
+    public int StrengthPerTrigger => _strengthPerTrigger <= 0 ? 1 : _strengthPerTrigger;
+
+    /// <summary>卡牌每次施加一层时调用：按「施加它的那张牌」是否升级来累加每次触发给多少。</summary>
+    public void AddStack(bool upgraded)
+    {
+        int inc = upgraded ? 2 : 1;
+        _energyPerTrigger += inc;
+        _strengthPerTrigger += inc;
+    }
+
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
     [
         HoverTipFactory.FromCard<Soul>(),
-        HoverTipFactory.Static(StaticHoverTip.Energy)
+        HoverTipFactory.Static(StaticHoverTip.Energy),
+        HoverTipFactory.FromPower<StrengthPower>()
     ];
-
-    public override PowerStackType StackType => PowerStackType.Counter;
 
     /// <summary>
     /// 卡面/侧栏的图标走 <see cref="Description"/>，这里保留一个 EnergyVar 当兜底
@@ -42,16 +60,16 @@ public sealed class DevourLifeReworkPower : PowerModel
     protected override IEnumerable<DynamicVar> CanonicalVars => [new EnergyVar(1)];
 
     /// <summary>
-    /// 说明文字按「本次实际获得多少费用」来画：把层数当成 Energy 的值交给
-    /// EnergyIconsFormatter —— 它会自动 1~4 点画对应个数的能量图标、5 点及以上显示「N〔图标〕」。
+    /// 说明文字按「本次实际获得多少」来画：费用交给 EnergyIconsFormatter（1~4 点画图标），
+    /// 力量直接显示数字。
     /// </summary>
     public override LocString Description
     {
         get
         {
-            int total = Owner == null ? 1 : Math.Max(1, Amount);
             LocString loc = new("powers", Id.Entry + ".description");
-            loc.Add("Energy", total);
+            loc.Add("Energy", EnergyPerTrigger);
+            loc.Add("Strength", StrengthPerTrigger);
             return loc;
         }
     }
@@ -69,7 +87,8 @@ public sealed class DevourLifeReworkPower : PowerModel
         if (_soulsThisTurn != SoulsPerTrigger) return;
 
         Flash();
-        await PlayerCmd.GainEnergy(Amount, player);
+        await PlayerCmd.GainEnergy(EnergyPerTrigger, player);
+        await PowerCmd.Apply<StrengthPower>(choiceContext, owner, StrengthPerTrigger, owner, null, false);
     }
 
     public override Task AfterSideTurnStart(CombatSide side, IReadOnlyList<Creature> participants,

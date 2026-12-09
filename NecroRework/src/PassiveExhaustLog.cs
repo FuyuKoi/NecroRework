@@ -105,7 +105,6 @@ internal static class PassiveExhaustLog
             list.RemoveAll(e => e.Turn < turn - 1);
 
             // 钙化：每消耗一张牌召唤一份（这里就是「牌真的被消耗」的唯一公共口子）。
-            CalcifyGuard.SummonOnExhaust(card);
         }
         catch (System.Exception e)
         {
@@ -133,6 +132,8 @@ internal static class PassiveExhaustLog
             }
 
             map[turn] = map.GetValueOrDefault(turn) + 1;
+
+            CalcifyGuard.SummonOnExhaust(card);
 
             // 只留最近两个回合
             foreach (int old in map.Keys.Where(k => k < turn - 1).ToList())

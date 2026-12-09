@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using MegaCrit.Sts2.Core.Combat;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
@@ -23,8 +23,6 @@ public sealed class Drag : CardModel
 
     private const decimal ExtraDamage = 15m;
 
-    private const decimal ExtraDamageUpgraded = 20m;
-
     private const int DoomThreshold = 19;
 
     private const int DoomThresholdUpgraded = 13;
@@ -42,9 +40,7 @@ public sealed class Drag : CardModel
     {
         if (cardPlay.Target is not { } target) return;
 
-        decimal bonus = DoomThresholdReached(this)
-            ? (IsUpgraded ? ExtraDamageUpgraded : ExtraDamage)
-            : 0m;
+        decimal bonus = BonusOf(this);
 
         await DamageCmd.Attack(BaseDamage + bonus)
             .FromCard(this, cardPlay)
@@ -53,62 +49,36 @@ public sealed class Drag : CardModel
             .Execute(choiceContext);
     }
 
-    private static bool DoomThresholdReached(CardModel card)
+    internal static decimal BonusOf(CardModel card)
+    {
+        if (!DoomThresholdReached(card)) return 0m;
+        return ExtraDamage;
+    }
+
+    internal static bool DoomThresholdReached(CardModel card)
     {
         // 百科里拿到的是 canonical 模型，访问 Owner 会抛 CanonicalModelException
         if (card.IsCanonical) return false;
         if (card.Owner is null) return false;
 
-        int threshold = card.IsUpgraded ? DoomThresholdUpgraded : DoomThreshold;
+        int threshold = DoomThreshold;
         return DoomUtil.PlayerDoom(card) >= threshold;
     }
 
     /// <summary>
-    /// 卡面：能吃到额外伤害时，在「造成 X 点伤害」后面补一个绿色括号，写明本次实际会造成多少。
-    /// 数值走引擎的伤害管线（<see cref="Hook.ModifyDamage"/>），所以力量、虚弱、目标身上的易伤
-    /// 都会算进去；目标优先取鼠标正指着的那个敌人，没有就取第一个敌人。
+    /// 卡面不再写「（造成 X 点伤害）」这类预估值：手牌里既不知道目标、
+    /// 也拿不到易伤/难以杀灭等修正，写了只会误导。
+    /// 逐目标的实际伤害交给引擎自己的指向预览（和原版攻击牌一致）。
     /// </summary>
     protected override void AddExtraArgsToDescription(LocString description)
     {
-        if (!DoomThresholdReached(this))
-        {
-            description.Add("DamageBonus", string.Empty);
-            return;
-        }
-
-        decimal bonus = IsUpgraded ? ExtraDamageUpgraded : ExtraDamage;
-        decimal total = BaseDamage + bonus;
-
-        try
-        {
-            HoverTracker.EnsureSubscribed();
-
-            Creature? owner = Owner?.Creature;
-            ICombatState? combat = owner?.CombatState;
-
-            if (owner != null && combat != null)
-            {
-                Creature? target = HoverTracker.Hovered;
-
-                if (target == null || target.Side == owner.Side)
-                {
-                    target = combat.HittableEnemies.FirstOrDefault();
-                }
-
-                total = Hook.ModifyDamage(Owner!.RunState, combat, target, owner, total,
-                    ValueProp.Move, this, null, ModifyDamageHookType.All, CardPreviewMode.None, out _);
-            }
-        }
-        catch (Exception e)
-        {
-            Main.Log.Warn($"[{Main.ModId}] 拖拽卡面数值计算失败，退回基础值：{e.Message}");
-        }
-
-        description.Add("DamageBonus", $"[green]（造成{total:0}点伤害）[/green]");
+        description.Add("DamageBonus", string.Empty);
     }
 
+    /// <summary>Upgrade only raises the base damage; the doom threshold and the
+    /// bonus stay the same, as requested.</summary>
     protected override void OnUpgrade()
     {
-        // 基础伤害固定 21，升级只抬高「额外伤害」与灾厄阈值，数值在 OnPlay 里按 IsUpgraded 取。
+        DynamicVars.Damage.UpgradeValueBy(4m);
     }
 }

@@ -1,7 +1,11 @@
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
+using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
 
@@ -20,7 +24,7 @@ namespace NecroRework;
 /// </summary>
 internal static class CalcifyPowerText
 {
-    private const decimal FallbackBlock = 4m;
+    private const decimal FallbackBlock = 3m;
     private const decimal FallbackSummon = 2m;
 
     public static void Install(Harmony harmony)
@@ -35,6 +39,12 @@ internal static class CalcifyPowerText
             }
 
             harmony.Patch(getter, prefix: new HarmonyMethod(typeof(CalcifyPowerText), nameof(DescriptionPrefix)));
+
+            MethodInfo? hover = AccessTools.PropertyGetter(typeof(PowerModel), "HoverTips");
+            if (hover != null)
+            {
+                harmony.Patch(hover, prefix: new HarmonyMethod(typeof(CalcifyPowerText), nameof(HoverTipsPrefix)));
+            }
             Main.Log.Info("[NecroRework] 钙化说明：已改为重做后的文本");
         }
         catch (Exception e)
@@ -54,11 +64,35 @@ internal static class CalcifyPowerText
         decimal block = CalcifyGuard.BlockOf(owner);
         decimal summon = CalcifyGuard.SummonOf(owner);
 
+        // 层数即「额外伤害」：原版 CalcifyPower 每层 +1 伤害，打出 1 张给 4 层 = +4 伤害。
+        decimal damage = power.Amount;
+
         LocString loc = new("powers", "CALCIFY_POWER.description");
         loc.Add("Amount", power.Amount);
-        loc.Add("Block", block > 0m ? block : FallbackBlock);
-        loc.Add("Summon", summon > 0m ? summon : FallbackSummon);
+        loc.Add("Damage", damage);
+        loc.Add("Block", block > 0m ? block : FallbackBlock * power.Amount);
+        loc.Add("Summon", summon > 0m ? summon : FallbackSummon * power.Amount);
         __result = loc;
+        return false;
+    }
+
+    private static bool HoverTipsPrefix(PowerModel __instance, ref IEnumerable<IHoverTip> __result)
+    {
+        if (__instance is not CalcifyPower power)
+        {
+            return true;
+        }
+
+        Creature? owner = power.Owner;
+        decimal summon = CalcifyGuard.SummonOf(owner);
+
+        __result = new List<IHoverTip>
+        {
+            power.DumbHoverTip,
+            HoverTipFactory.Static(StaticHoverTip.Block),
+            HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
+            HoverTipFactory.Static(StaticHoverTip.SummonDynamic, new DynamicVar[1] { new SummonVar(summon > 0m ? summon : FallbackSummon) })
+        };
         return false;
     }
 }

@@ -165,6 +165,10 @@ internal static class PatchInstaller
         // 钙化：奥斯提每次攻击后给玩家格挡
         Safe("钙化格挡", () => CalcifyGuard.Install(harmony));
         Safe("钙化说明", () => CalcifyPowerText.Install(harmony));
+        CalcifyIconCount.Install(harmony);
+        SublimationText.Install(harmony);
+        DragPreviewEx.Install(harmony);
+        DragGlow.Install(harmony);
 
         // 升华：抽牌加费 + 耗能变化折算伤害
         Safe("升华记账", () => SublimationTracker.Install(harmony));
@@ -229,6 +233,7 @@ internal static class PatchInstaller
         // 与「玩家角色Boss」mod 的联动：给对方 6 个亡灵契约师 Boss 装「制衡」
         Safe("角色Boss联动", () => BossSynergy.Install(harmony));
         Safe("玩家Boss宠物debuff兼容", () => BossPetDebuffCompat.Install(harmony));
+        UndyingSigilRework.Install(harmony);
         Main.Log.Info($"[{Main.ModId}] 已挂载 {Reworks.Vars.Count} 个数值改写 / {Reworks.Play.Count} 个效果改写 / {Reworks.Upgrade.Count} 个升级补充 / {Reworks.UpgradeReplace.Count} 个升级替换 / {Reworks.Costs.Count} 个费用改写 / {Reworks.Keywords.Count} 个关键词改写 / {Reworks.Tips.Count} 个提示改写");
         Main.Log.Info(NecroSettings.ForceOverride
             ? $"[{Main.ModId}] 最高优先级已开启：本 mod 的原版卡改动会压过其它 mod 的同类改动（prefix {prefixPriority} / postfix {postfixPriority}）"
