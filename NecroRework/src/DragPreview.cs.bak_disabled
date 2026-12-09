@@ -1,0 +1,58 @@
+using System;
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Entities.Cards;
+using MegaCrit.Sts2.Core.Localization.DynamicVars;
+using MegaCrit.Sts2.Core.Models;
+using NecroRework.Cards;
+
+namespace NecroRework;
+
+/// <summary>
+/// Drag prints only its base damage, so the engine's own targeting preview
+/// (which runs DamageVar.UpdateCardPreview and then the global damage hooks)
+/// would show 21 even when the doom condition adds 15/20.
+/// This postfix adds the same bonus the card adds in OnPlay, so the number
+/// above the enemy matches the damage that actually lands.
+/// </summary>
+internal static class DragPreview
+{
+    internal static void Install(Harmony harmony)
+    {
+        try
+        {
+            MethodInfo? target = AccessTools.Method(typeof(DamageVar), "UpdateCardPreview");
+
+            if (target == null)
+            {
+                Main.Log.Warn($"[{Main.ModId}] Drag: DamageVar.UpdateCardPreview not found, preview keeps base damage");
+                return;
+            }
+
+            harmony.Patch(target, postfix: new HarmonyMethod(typeof(DragPreview), nameof(Prefix)));
+            Main.Log.Info($"[{Main.ModId}] Drag: targeting preview now includes the doom bonus");
+        }
+        catch (Exception e)
+        {
+            Main.Log.Warn($"[{Main.ModId}] Drag: preview patch failed: {e.Message}");
+        }
+    }
+
+    private static void Prefix(DamageVar __instance, CardModel card)
+    {
+        try
+        {
+            if (__instance.Name != "Damage") return;
+            if (card is not Drag drag) return;
+
+            decimal bonus = Drag.BonusOf(drag);
+            if (bonus <= 0m) return;
+
+            __instance.PreviewValue += bonus;
+        }
+        catch
+        {
+            // never let a preview break a card draw
+        }
+    }
+}

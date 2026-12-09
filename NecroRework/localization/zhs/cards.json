@@ -43,7 +43,7 @@
   "GHOST_LANTERN.title": "冥灯",
   "GHOST_LANTERN.description": "获得[blue]4X{IfUpgraded:show:+4|}[/blue]点[gold]格挡[/gold]。{BlockReadout}\n接下来的[blue]X{IfUpgraded:show:+2|}[/blue]个回合{TurnReadout}里，你每回合抽到的前两张[gold]虚无[/gold]牌会各给予你{Energy:energyIcons()}。",
   "DRAG.title": "拖拽",
-  "DRAG.description": "造成{Damage:diff()}点伤害，并且如果你有[gold]19[/gold]层[gold]灾厄[/gold]，额外造成[gold]15[/gold]点伤害。",
+  "DRAG.description": "造成{CalculatedDamage:diff()}点伤害。\n如果你至少有{DoomThreshold:diff()}层[gold]灾厄[/gold]，将此伤害的基础值增加{ExtraDamage:diff()}点。",
   "OMINOUS_PUNCH.title": "不详重拳",
   "OMINOUS_PUNCH.description": "[gold]奥斯提[/gold]造成{OstyDamage:diff()}点伤害。\n获得{Block:diff()}点[gold]格挡[/gold]。\n[gold]奥斯提[/gold]获得10层[gold]灾厄[/gold]。",
   "COVER.title": "掩护",

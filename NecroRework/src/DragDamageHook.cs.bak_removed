@@ -1,0 +1,65 @@
+using System;
+using System.Reflection;
+using HarmonyLib;
+using MegaCrit.Sts2.Core.Models;
+using NecroRework.Cards;
+
+namespace NecroRework;
+
+/// <summary>
+/// Drag's extra damage is conditional on the doom count, so it cannot live in
+/// CanonicalVars (that would print a flat number). Instead we add it inside the
+/// engine's own damage-modifier hook: the same hook feeds the targeting preview
+/// and the real hit, so the number above the enemy always equals the damage.
+/// </summary>
+internal static class DragDamageHook
+{
+    /// <summary>True once the hook is patched; Drag then stops adding the bonus itself.</summary>
+    internal static bool Active { get; private set; }
+
+    internal static void Install(Harmony harmony)
+    {
+        try
+        {
+            Type? hook = AccessTools.TypeByName("MegaCrit.Sts2.Core.Hooks.Hook");
+            MethodInfo? modify = hook == null ? null : AccessTools.Method(hook, "ModifyDamage");
+
+            if (modify == null)
+            {
+                Main.Log.Warn($"[{Main.ModId}] Drag: Hook.ModifyDamage not found, extra damage only applied on play");
+                return;
+            }
+
+            harmony.Patch(modify, postfix: new HarmonyMethod(typeof(DragDamageHook), nameof(Postfix)));
+            Active = true;
+            Main.Log.Info($"[{Main.ModId}] Drag: extra damage now added through the damage hook");
+        }
+        catch (Exception e)
+        {
+            Main.Log.Warn($"[{Main.ModId}] Drag: damage hook install failed: {e.Message}");
+        }
+    }
+
+    private static void Postfix(object[] __args, ref decimal __result)
+    {
+        try
+        {
+            foreach (object arg in __args)
+            {
+                if (arg is not Drag drag) continue;
+
+                decimal bonus = Drag.BonusOf(drag);
+                if (bonus > 0m)
+                {
+                    __result += bonus;
+                }
+
+                return;
+            }
+        }
+        catch (Exception e)
+        {
+            Main.Log.Warn($"[{Main.ModId}] Drag: damage hook failed: {e.Message}");
+        }
+    }
+}
