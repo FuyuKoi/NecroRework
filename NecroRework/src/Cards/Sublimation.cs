@@ -1,4 +1,4 @@
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using MegaCrit.Sts2.Core.Commands;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Entities.Creatures;
@@ -11,19 +11,19 @@ namespace NecroRework.Cards;
 
 /// <summary>
 /// 升华：1 费攻击（罕见/蓝卡），虚无。
-/// 造成 2 点伤害 8 次；这张牌的耗能每变化一次（不论一次跳几点），本场战斗中的攻击段数 +4（升级 +6）。
+/// 造成 4 点伤害 4 次；这张牌的耗能每变化一次（不论一次跳几点），本场战斗中的攻击段数 +2（升级 +3）。
 /// 伤害不再成长，成长全部落在「段数」上。
 /// 打出过一次之后，每次再抽到这张牌，它的耗能永久 +1。
 /// </summary>
 public sealed class Sublimation : CardModel
 {
-    public const decimal BaseDamage = 2m;
+    public const decimal BaseDamage = 4m;
 
-    public const int BaseHits = 8;
+    public const int BaseHits = 2;
 
-    public const decimal HitsPerCostStep = 4m;
+    public const decimal HitsPerCostStep = 2m;
 
-    public const decimal HitsPerCostStepUpgraded = 6m;
+    public const decimal HitsPerCostStepUpgraded = 3m;
 
     private static readonly ConditionalWeakTable<CardModel, StrongBox<int>> StepTable = new();
 

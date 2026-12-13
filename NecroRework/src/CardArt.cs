@@ -1,4 +1,4 @@
-﻿using Godot;
+using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Nodes.Cards;
@@ -150,6 +150,7 @@ internal static class CardArt
     /// <summary>返回 false 表示我们自己给了贴图；true 表示交回原版逻辑。</summary>
     private static bool PortraitPrefix(CardModel __instance, ref Texture2D __result)
     {
+            if (!RecursionWatchdog.Enter("卡面替换")) return true;
         if (!NecroSettings.CardArt) return true;
 
         try
@@ -422,6 +423,8 @@ internal static class CardArt
 
     private static Texture2D Load(string fileName)
     {
+        Texture2D? embedded = EmbeddedAssets.TryLoad(fileName);
+        if (embedded != null) return embedded;
         var path = Path.Combine(Main.ModDirectory, fileName);
         if (!File.Exists(path))
         {

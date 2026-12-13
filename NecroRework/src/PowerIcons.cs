@@ -1,3 +1,6 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Reflection;
 using Godot;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Models;
@@ -21,6 +24,7 @@ internal static class PowerIcons
     private const string PullAggroIconFile = "pull_aggro_icon.png";
     private const string NecroMasteryBlockIconFile = "necro_mastery_block_icon.png";
     private const string SicEmCounterIconFile = "sic_em_counter_icon.png";
+    private const string GazeNextTurnIconFile = "gaze_next_turn_icon.png";
     private const string PullFromBelowIconFile = "pull_from_below_icon.png";
     private const string FleetingMomentIconFile = "fleeting_moment_icon.png";
     private const string GhostLanternIconFile = "ghost_lantern_icon.png";
@@ -49,6 +53,8 @@ internal static class PowerIcons
     private static bool _necroMasteryBlockIconTried;
     private static Texture2D? _sicEmCounterIcon;
     private static bool _sicEmCounterIconTried;
+    private static Texture2D? _gazeNextTurnIcon;
+    private static bool _gazeNextTurnIconTried;
     private static Texture2D? _pullFromBelowIcon;
     private static bool _pullFromBelowIconTried;
     private static Texture2D? _fleetingMomentIcon;
@@ -135,6 +141,7 @@ internal static class PowerIcons
                 return;
             }
 
+            _reloadMethod = reload;
             harmony.Patch(reload, postfix: new HarmonyMethod(typeof(PowerIcons), nameof(ReloadPostfix)));
             Main.Log.Info($"[{Main.ModId}] 能力图标节点层兜底已挂载");
         }
@@ -144,15 +151,37 @@ internal static class PowerIcons
         }
     }
 
+    private static MethodInfo? _reloadMethod;
+    private static readonly HashSet<NPower> DeferredReload = new();
+
+    // Callable 必须长期持有：以前每次 Callable.From(临时 lambda).CallDeferred()，
+    // 委托句柄可能在延迟调用真正执行前就被 GC 回收，Godot 会报
+    // 「Parameter "delegate_handle.value" is null」并直接崩进程。
+    private static readonly Queue<NPower> PendingReload = new();
+    private static Callable? _flushCallable;
+    private static bool _flushQueued;
+
     private static AccessTools.FieldRef<NPower, TextureRect>? _iconField;
     private static AccessTools.FieldRef<NPower, CpuParticles2D>? _flashField;
     private static bool _reloadErrorLogged;
 
     private static void ReloadPostfix(NPower __instance)
     {
+            if (!RecursionWatchdog.Enter("能力图标刷新")) return;
+        PowerModel? model;
         try
         {
-            var model = __instance.Model;
+            model = __instance.Model;
+        }
+        catch (InvalidOperationException)
+        {
+            // 节点刚建出来就 Reload，模型还没绑上：延后一帧再来一次，不拿异常当兜底。
+            DeferReload(__instance);
+            return;
+        }
+
+        try
+        {
             if (model == null) return;
 
             var icon = ResolveIcon(model);
@@ -174,6 +203,58 @@ internal static class PowerIcons
             if (_reloadErrorLogged) return;
             _reloadErrorLogged = true;
             Main.Log.Error($"[{Main.ModId}] 能力图标节点层兜底失败（后续不再记录）: {e}");
+        }
+    }
+
+    private static void DeferReload(NPower node)
+    {
+        if (!DeferredReload.Add(node)) return;
+
+        PendingReload.Enqueue(node);
+        if (_flushQueued) return;
+
+        _flushQueued = true;
+
+        // 兼容层：战斗房间初始化窗口里不向引擎排队 Callable，直接同步清队列
+        if (CompatWindow.BackOff)
+        {
+            FlushReloads();
+            return;
+        }
+
+        try
+        {
+            _flushCallable ??= Callable.From(FlushReloads);
+            _flushCallable.Value.CallDeferred();
+        }
+        catch (Exception e)
+        {
+            _flushQueued = false;
+            Main.Log.Warn($"[{Main.ModId}] 能力图标：延后刷新排队失败：{e.Message}");
+        }
+    }
+
+    /// <summary>静态委托，保证 Callable 的句柄在整个进程内有效。</summary>
+    private static void FlushReloads()
+    {
+        _flushQueued = false;
+
+        while (PendingReload.Count > 0)
+        {
+            NPower node = PendingReload.Dequeue();
+            DeferredReload.Remove(node);
+
+            if (_reloadMethod == null) continue;
+            if (!GodotObject.IsInstanceValid(node)) continue;
+
+            try
+            {
+                _reloadMethod.Invoke(node, null);
+            }
+            catch (Exception e)
+            {
+                Main.Log.Warn($"[{Main.ModId}] 能力图标：延后刷新也没成功：{e.Message}");
+            }
         }
     }
 
@@ -225,6 +306,8 @@ internal static class PowerIcons
 
             case SicEmCounterPower:
                 return LoadCustomIcon(SicEmCounterIconFile, ref _sicEmCounterIcon, ref _sicEmCounterIconTried, "紧追不放计数器");
+            case NeurosurgeNextTurnPower:
+                return LoadCustomIcon(GazeNextTurnIconFile, ref _gazeNextTurnIcon, ref _gazeNextTurnIconTried, "凝望（待发）");
             case RiverOfOblivionPower:
                 return LoadCustomIcon(RiverOfOblivionIconFile, ref _riverOfOblivionIcon, ref _riverOfOblivionIconTried, "相忘于川");
             case GhostLanternPower:
@@ -279,6 +362,8 @@ internal static class PowerIcons
 
             case SicEmCounterPower:
                 return LoadCustomIcon(SicEmCounterIconFile, ref _sicEmCounterIcon, ref _sicEmCounterIconTried, "紧追不放计数器");
+            case NeurosurgeNextTurnPower:
+                return LoadCustomIcon(GazeNextTurnIconFile, ref _gazeNextTurnIcon, ref _gazeNextTurnIconTried, "凝望（待发）");
             case RiverOfOblivionPower:
                 return LoadCustomIcon(RiverOfOblivionIconFile, ref _riverOfOblivionIcon, ref _riverOfOblivionIconTried, "相忘于川");
             case GhostLanternPower:
@@ -444,6 +529,12 @@ internal static class PowerIcons
                 if (icon != null) __result = icon;
                 break;
             }
+            case NeurosurgeNextTurnPower:
+            {
+                var icon = LoadCustomIcon(GazeNextTurnIconFile, ref _gazeNextTurnIcon, ref _gazeNextTurnIconTried, "凝望（待发）");
+                if (icon != null) __result = icon;
+                break;
+            }
             case RiverOfOblivionPower:
             {
                 var icon = LoadCustomIcon(RiverOfOblivionIconFile, ref _riverOfOblivionIcon, ref _riverOfOblivionIconTried, "相忘于川");
@@ -606,6 +697,12 @@ internal static class PowerIcons
                 if (icon != null) __result = icon;
                 break;
             }
+            case NeurosurgeNextTurnPower:
+            {
+                var icon = LoadCustomIcon(GazeNextTurnIconFile, ref _gazeNextTurnIcon, ref _gazeNextTurnIconTried, "凝望（待发）");
+                if (icon != null) __result = icon;
+                break;
+            }
             case RiverOfOblivionPower:
             {
                 var icon = LoadCustomIcon(RiverOfOblivionIconFile, ref _riverOfOblivionIcon, ref _riverOfOblivionIconTried, "相忘于川");
@@ -726,6 +823,9 @@ internal static class PowerIcons
 
     private static Texture2D? LoadCustomIcon(string fileName, ref Texture2D? cache, ref bool tried, string what)
     {
+        Texture2D? embedded = EmbeddedAssets.TryLoad(fileName);
+        if (embedded != null) return embedded;
+
         if (tried) return cache;
         tried = true;
 

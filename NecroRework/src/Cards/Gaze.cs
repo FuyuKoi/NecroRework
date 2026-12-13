@@ -7,11 +7,12 @@ using MegaCrit.Sts2.Core.HoverTips;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
 using MegaCrit.Sts2.Core.Models;
 using MegaCrit.Sts2.Core.Models.Powers;
+using NecroRework.Powers;
 
 namespace NecroRework.Cards;
 
 /// <summary>
-/// 凝望：2 费技能（罕见）。下回合获得 3（4）点费用，并额外抽 2（3）张牌。
+/// 凝望：2 费技能（罕见）。下回合获得 3（4）点费用，并额外抽 2（3）张牌，同时获得 2 层精神过载。
 /// 这张牌被消耗时同样触发完整效果。
 /// </summary>
 public sealed class Gaze : CardModel
@@ -32,7 +33,8 @@ public sealed class Gaze : CardModel
     protected override IEnumerable<IHoverTip> ExtraHoverTips =>
     [
         HoverTipFactory.FromKeyword(CardKeyword.Exhaust),
-        HoverTipFactory.ForEnergy(this)
+        HoverTipFactory.ForEnergy(this),
+        HoverTipFactory.FromPower<NeurosurgePower>(2)
     ];
 
     protected override async Task OnPlay(PlayerChoiceContext choiceContext, CardPlay cardPlay)
@@ -65,6 +67,14 @@ public sealed class Gaze : CardModel
             choiceContext,
             Owner.Creature,
             DynamicVars.Cards.IntValue,
+            Owner.Creature,
+            this);
+
+        // 和费用、抽牌一样延后到下回合：下回合开始时才获得 2 层精神过载。
+        await PowerCmd.Apply<NeurosurgeNextTurnPower>(
+            choiceContext,
+            Owner.Creature,
+            2m,
             Owner.Creature,
             this);
     }

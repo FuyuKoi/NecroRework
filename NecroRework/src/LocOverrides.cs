@@ -205,12 +205,15 @@ internal static class LocOverrides
             try
             {
                 LocTable table = manager.GetTable(tableName);
-                bool hasWorld = table.HasEntry("WORLD_APART.title");
+                string probeKey = tableName == "cards"
+                    ? "WORLDS_APART.title"
+                    : "NEUROSURGE_NEXT_TURN_POWER.title";
+                bool hasWorld = table.HasEntry(probeKey);
                 bool hasSoul = table.HasEntry("SOUL_BARRIER.title");
                 string rawWorld = "（取不到）";
-                try { rawWorld = table.GetRawText("WORLD_APART.title"); }
+                try { rawWorld = table.GetRawText(probeKey); }
                 catch (Exception e) { rawWorld = "抛异常：" + e.GetType().Name; }
-                Main.Log.Info($"[{Main.ModId}] 本地化诊断：表 {tableName} HasEntry(WORLD_APART.title)={hasWorld} HasEntry(SOUL_BARRIER.title)={hasSoul} GetRawText={rawWorld}");
+                Main.Log.Info($"[{Main.ModId}] 本地化诊断：表 {tableName} HasEntry({probeKey})={hasWorld} HasEntry(SOUL_BARRIER.title)={hasSoul} GetRawText={rawWorld}");
             }
             catch (Exception e)
             {
@@ -220,10 +223,10 @@ internal static class LocOverrides
 
         try
         {
-            if (Owned.TryGetValue("WORLD_APART.title", out var own))
-                Main.Log.Info($"[{Main.ModId}] 本地化诊断：Owned 里有 WORLD_APART.title = {own}");
+            if (Owned.TryGetValue("WORLDS_APART.title", out var own))
+                Main.Log.Info($"[{Main.ModId}] 本地化诊断：Owned 里有 WORLDS_APART.title = {own}");
             else
-                Main.Log.Warn($"[{Main.ModId}] 本地化诊断：Owned 里【没有】WORLD_APART.title（Owned 共 {Owned.Count} 条）");
+                Main.Log.Warn($"[{Main.ModId}] 本地化诊断：Owned 里【没有】WORLDS_APART.title（Owned 共 {Owned.Count} 条）");
         }
         catch (Exception e)
         {

@@ -73,17 +73,22 @@ public sealed class RelentlessPower : PowerModel
         if (target != Owner) return;
         if (dealer?.Monster is not Osty osty) return;
 
-        var petOwner = osty.Creature.PetOwner;
-        if (petOwner == null || petOwner.Creature != Applier) return;
+        // 联机：任何人的奥斯提命中都推进倒计时（用户 2026-12-13 选定方案 2）。
+        // 触发时的易伤与召唤算给「这一击的奥斯提主人」，不写死成出牌人。
+        var attackerOwner = osty.Creature.PetOwner?.Creature ?? Applier;
+        if (attackerOwner == null) return;
 
-        await Advance(choiceContext);
+        await Advance(choiceContext, attackerOwner);
     }
 
     /// <summary>
     /// 推进一次倒计时：>0 就减一并刷新显示；
     /// 减到 0 时按当前层数给易伤，并把倒计时重置回初始值。
     /// </summary>
-    public async Task Advance(PlayerChoiceContext choiceContext)
+    /// <param name="summoner">
+    /// 这一击的奥斯提主人；不传就是出牌人本人（牌自己打出的那一下走这个默认值）。
+    /// </param>
+    public async Task Advance(PlayerChoiceContext choiceContext, Creature? summoner = null)
     {
         var counter = Owner.GetPower<SicEmCounterPower>();
 
@@ -97,12 +102,14 @@ public sealed class RelentlessPower : PowerModel
 
         counter?.SetAmount(HitsPerTrigger);
 
-        await PowerCmd.Apply<VulnerablePower>(choiceContext, Owner, Amount, Applier, null);
+        Creature? payer = summoner ?? Applier;
 
-        // 每次施加易伤的同时给施加者召唤 5（固定值，多次打出不叠加，避免数值失控）。
-        if (Applier?.Player is { } summoner)
+        await PowerCmd.Apply<VulnerablePower>(choiceContext, Owner, Amount, payer, null);
+
+        // 每次施加易伤的同时给「这一击的奥斯提主人」召唤 5（固定值，多次打出不叠加，避免数值失控）。
+        if (payer?.Player is { } summonerPlayer)
         {
-            await OstyCmd.Summon(choiceContext, summoner, SummonPerTrigger, this);
+            await OstyCmd.Summon(choiceContext, summonerPlayer, SummonPerTrigger, this);
         }
     }
 

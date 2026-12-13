@@ -36,7 +36,7 @@ public sealed class ReanimateWardPower : PowerModel
     /// 所有掉血（攻击、非攻击、生命流失）都走这里。
     /// 骨妹和她的奥斯提一起免疫 —— 否则伤害会顺着「为你而死」的分摊落到奥斯提身上。
     /// </summary>
-    public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource)
+    public override decimal ModifyHpLostAfterOsty(Creature target, decimal amount, ValueProp props, Creature? dealer, CardModel? cardSource, DamagePreviewTiming timing)
     {
         return IsProtected(target) ? 0m : amount;
     }

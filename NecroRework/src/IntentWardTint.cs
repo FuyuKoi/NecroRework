@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Linq;
 using System.Reflection;
 using Godot;
@@ -52,6 +52,7 @@ internal static class IntentWardTint
 
 	private static void Postfix(NIntent __instance)
 	{
+		if (CompatWindow.BackOff) return;
 		try
 		{
 			MegaRichTextLabel? label = ValueLabelRef(__instance);

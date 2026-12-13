@@ -1,5 +1,5 @@
-{
-  "UNDYING_SIGIL.description": "受到敌人的[gold]攻击[/gold]后，你失去等同于伤害值一半的[gold]灾厄[/gold]（向下取整），\n然后所有敌人获得等同于此次失去量的[gold]消亡[/gold]。",
+﻿{
+  "UNDYING_SIGIL.description": "格挡敌人的[gold]攻击[/gold]后，你失去等同于伤害值一半的[gold]灾厄[/gold]，\n然后所有敌人获得等同于此次失去量的[gold]消亡[/gold]。",
   "BONE_FLUTE.description": "每回合[gold]奥斯提[/gold]第一次攻击时，获得[blue]{Block}[/blue]点[gold]格挡[/gold]。",
   "BOUND_PHYLACTERY.description": "在每场战斗的前三个回合开始时，[gold]召唤[/gold][blue]2[/blue]。之后每个回合开始时，[gold]召唤[/gold][blue]1[/blue]。",
   "BOUND_PHYLACTERY.base": "在你的回合开始时，[gold]召唤[/gold][blue]2[/blue]。若[gold]奥斯提[/gold]的生命值大于50%，改为[gold]召唤[/gold][blue]3[/blue]。",

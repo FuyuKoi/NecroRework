@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -69,11 +69,12 @@ internal static class Reworks
                 (DynamicVar)((CalculatedVar)new CalculatedDamageVar((ValueProp)8).FromOsty()).WithMultiplier((Func<CardModel, Creature, decimal>)((CardModel card, Creature val) => ProtectorBonus(card)))
             };
         },
+        // 剥夺：11(14) 单次伤害；CardsVar 是原版「将一张灵魂放入抽牌堆」的张数，整表替换时不能丢。
         [typeof(Reave)] = (CardModel _) =>
         {
             return new DynamicVar[2]
             {
-                (DynamicVar)new DamageVar(11m, (ValueProp)8),
+                (DynamicVar)new DamageVar(11m, ValueProp.Move),
                 (DynamicVar)new CardsVar(1)
             };
         },
@@ -124,7 +125,7 @@ internal static class Reworks
         },
         [typeof(BlightStrike)] = (CardModel _) =>
         {
-            return new DynamicVar[1] { (DynamicVar)new DamageVar(12m, (ValueProp)8) };
+            return new DynamicVar[1] { (DynamicVar)new DamageVar(13m, (ValueProp)8) };
         },
         [typeof(Snap)] = (CardModel _) =>
         {
@@ -178,13 +179,12 @@ internal static class Reworks
         },
         [typeof(Sow)] = (CardModel _) =>
         {
-            return new DynamicVar[1] { (DynamicVar)new DamageVar(9m, (ValueProp)8) };
+            return new DynamicVar[1] { (DynamicVar)new DamageVar(15m, (ValueProp)8) };
         },
         [typeof(Fear)] = (CardModel _) =>
         {
-            return new DynamicVar[2]
+            return new DynamicVar[1]
             {
-                (DynamicVar)new DamageVar(6m, (ValueProp)8),
                 (DynamicVar)new PowerVar<VulnerablePower>(2m)
             };
         },
@@ -196,8 +196,8 @@ internal static class Reworks
         {
             return new DynamicVar[3]
             {
-                (DynamicVar)new CalculationBaseVar(10m),
-                (DynamicVar)new ExtraDamageVar(5m),
+                (DynamicVar)new CalculationBaseVar(6m),
+                (DynamicVar)new ExtraDamageVar(3m),
                 (DynamicVar)((CalculatedVar)new CalculatedDamageVar((ValueProp)8)).WithMultiplier((Func<CardModel, Creature, decimal>)((CardModel card, Creature? val) => (!((AbstractModel)card).IsCanonical) ? CombatManager.Instance.History.Entries.OfType<CardDrawnEntry>().Count((CardDrawnEntry e) => ((CombatHistoryEntry)e).HappenedThisTurn(card.CombatState) && ((CombatHistoryEntry)e).Actor == card.Owner.Creature && !e.FromHandDraw) : 0))
             };
         },
@@ -335,7 +335,7 @@ internal static class Reworks
         {
             return new DynamicVar[1] { new DynamicVar("Power", 1m) };
         },
-        [typeof(Countdown)] = (CardModel _) => new DynamicVar[1] { (DynamicVar)(object)new PowerVar<CountdownReworkPower>(6m) },
+        [typeof(Countdown)] = (CardModel _) => new DynamicVar[1] { (DynamicVar)(object)new PowerVar<CountdownReworkPower>(7m) },
         // 血肉戏法：5 → 8（升级 +3 → 11）
         [typeof(SleightOfFlesh)] = (CardModel _) => new DynamicVar[1] { (DynamicVar)(object)new PowerVar<SleightOfFleshPower>(8m) },
         // 得力助手：4 → 5（升级 +2 → 7）
@@ -432,7 +432,7 @@ internal static class Reworks
         },
         [typeof(Deathbringer)] = (CardModel _) => new DynamicVar[2]
         {
-            (DynamicVar)new PowerVar<DoomPower>(31m),
+            (DynamicVar)new PowerVar<DoomPower>(42m),
             (DynamicVar)new PowerVar<WeakPower>(2m)
         },
         [typeof(EndOfDays)] = (CardModel _) => new DynamicVar[1] { (DynamicVar)(object)new PowerVar<DoomPower>(35m) },
@@ -448,7 +448,7 @@ internal static class Reworks
         [typeof(Misery)] = (CardModel _) => new DynamicVar[1] { (DynamicVar)(object)new PowerVar<WeakPower>(1m) },
         [typeof(Hang)] = (CardModel _) =>
         {
-            return new DynamicVar[1] { (DynamicVar)new DamageVar(11m, (ValueProp)8) };
+            return new DynamicVar[1] { (DynamicVar)new DamageVar(13m, (ValueProp)8) };
         },
         [typeof(Neurosurge)] = (CardModel _) =>
         {
@@ -494,6 +494,17 @@ internal static class Reworks
 
     public static readonly Dictionary<Type, Func<CardModel, PlayerChoiceContext, CardPlay, Task>> Play = new Dictionary<Type, Func<CardModel, PlayerChoiceContext, CardPlay, Task>>
     {
+        // 剥夺已改回 1 费单次攻击（用户 2026-12-12：X 费改回 1 费、移除保留、伤害 11(14)、灵魂不变），
+        // 效果交回原版 OnPlay（伤害 + 生成一张灵魂放进抽牌堆）。原 X 次砍击写法备查：
+        // [typeof(Reave)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) => { ... }
+        // Fear: no damage, only Vulnerable
+        [typeof(Fear)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
+        {
+            Creature target = play.Target;
+            if (target == null) return;
+            await CreatureCmd.TriggerAnim(card.Owner.Creature, "Cast", card.Owner.Character.CastAnimDelay);
+            await PowerCmd.Apply<VulnerablePower>(ctx, target, ((DynamicVar)card.DynamicVars.Vulnerable).BaseValue, card.Owner.Creature, card, false);
+        },
         [typeof(Defile)] = async (CardModel card, PlayerChoiceContext ctx, CardPlay play) =>
         {
             Creature target = play.Target;
@@ -1330,11 +1341,28 @@ internal static class Reworks
         [typeof(Deathbringer)] = (CardModel card) =>
         {
             ((DynamicVar)card.DynamicVars.Weak).UpgradeValueBy(1m);
+            ((DynamicVar)card.DynamicVars.Doom).UpgradeValueBy(11m);
         }
     };
 
     public static readonly Dictionary<Type, Action<CardModel>> UpgradeReplace = new Dictionary<Type, Action<CardModel>>
     {
+        // Fear: Vulnerable 2 -> 3 (vanilla would also add damage, which is gone now)
+        [typeof(Fear)] = (CardModel card) =>
+        {
+            ((DynamicVar)card.DynamicVars.Vulnerable).UpgradeValueBy(1m);
+        },
+        // DeathMarch: base 6 -> 7, per-draw bonus 3 -> 5
+        [typeof(DeathMarch)] = (CardModel card) =>
+        {
+            ((DynamicVar)card.DynamicVars.CalculationBase).UpgradeValueBy(1m);
+            ((DynamicVar)card.DynamicVars.ExtraDamage).UpgradeValueBy(2m);
+        },
+        // Sow: base 15, upgrade +4 -> 19 (vanilla would be +3)
+        [typeof(Sow)] = (CardModel card) =>
+        {
+            ((DynamicVar)card.DynamicVars.Damage).UpgradeValueBy(4m);
+        },
         // Oblivion: base 5, vanilla upgrade would add +1 (6). Replace it with +2 -> 7.
         [typeof(Oblivion)] = (CardModel card) =>
         {
@@ -1430,7 +1458,7 @@ internal static class Reworks
         },
         [typeof(Countdown)] = (CardModel card) =>
         {
-            card.DynamicVars["CountdownReworkPower"].UpgradeValueBy(3m);
+            card.DynamicVars["CountdownReworkPower"].UpgradeValueBy(4m);
         },
         [typeof(SleightOfFlesh)] = (CardModel card) =>
         {
@@ -1505,6 +1533,8 @@ internal static class Reworks
         },
         [typeof(SleightOfFlesh)] = new CardKeyword[1] { (CardKeyword)2 },
         [typeof(Shroud)] = new CardKeyword[1] { (CardKeyword)2 },
+        // 剥夺不再自带保留（用户 2026-12-12 要求移除）；保留原写法备查：
+        // [typeof(Reave)] = new CardKeyword[1] { CardKeyword.Retain },
         [typeof(DeathsDoor)] = new CardKeyword[1] { (CardKeyword)5 },
         // 末日降临不再自带保留（用户 2026-12-04 要求移除）；保留原写法备查：
         // [typeof(EndOfDays)] = new CardKeyword[1] { (CardKeyword)5 },
@@ -1533,7 +1563,12 @@ internal static class Reworks
         [typeof(SpiritOfAsh)] = new CardKeyword[1] { CardKeyword.Innate }
     };
 
-    public static readonly Dictionary<Type, CardType> Types = new Dictionary<Type, CardType> { [typeof(Misery)] = (CardType)2 };
+    public static readonly Dictionary<Type, CardType> Types = new Dictionary<Type, CardType>
+    {
+        [typeof(Misery)] = (CardType)2,
+        // Fear: Attack -> Skill (only applies Vulnerable now)
+        [typeof(Fear)] = CardType.Skill
+    };
 
     public static readonly Dictionary<Type, int> Costs = new Dictionary<Type, int>
     {
@@ -1541,8 +1576,14 @@ internal static class Reworks
         [typeof(Shroud)] = 1,
         [typeof(Reanimate)] = 2,
         [typeof(SentryMode)] = 1,
+        // 剥夺恢复原版 1 费（用户 2026-12-12：从 X 费改回 1 费）；原写法备查：
+        // [typeof(Reave)] = 0,
+        [typeof(Sow)] = 2,
+        [typeof(DeathMarch)] = 0,
         // 钙化：原版 1 费 → 2 费（改强了，加一费）。
-        [typeof(Calcify)] = 2
+        [typeof(Calcify)] = 2,
+        // 猛晃：原版 1 费 → 2 费（用户 2026-12-13，其它不动）。
+        [typeof(Rattle)] = 2
     };
 
     public static readonly Dictionary<Type, Func<CardModel, IEnumerable<IHoverTip>>> Tips = new Dictionary<Type, Func<CardModel, IEnumerable<IHoverTip>>>
@@ -1693,8 +1734,9 @@ internal static class Reworks
             {
                 return 0m;
             }
-            decimal num = Math.Floor((decimal)CombatStats.TotalSummon(card) / 2m) * 2m;
-            decimal num2 = (decimal)ExhaustCountTracker.TotalFor(card.Owner) * 2m;
+            // 守护者：每召唤 3 点 → 额外 +3；每消耗 2 张 → 额外 +3（用户 2026-12-13 改 3/2/3）
+            decimal num = Math.Floor((decimal)CombatStats.TotalSummon(card) / 3m) * 3m;
+            decimal num2 = Math.Floor((decimal)ExhaustCountTracker.TotalFor(card.Owner) / 2m) * 3m;
             return num + num2;
         }
         catch (Exception value)

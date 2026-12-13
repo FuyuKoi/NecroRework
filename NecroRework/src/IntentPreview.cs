@@ -112,6 +112,8 @@ internal static class IntentPreview
 
 	private static void UpdateVisualsPostfix(NIntent __instance)
 	{
+            if (!RecursionWatchdog.Enter("意图预览")) return;
+		if (CompatWindow.BackOff) return;
 		try
 		{
 			State state = States.GetOrCreateValue(__instance);
@@ -133,6 +135,7 @@ internal static class IntentPreview
 
 	private static void ProcessPostfix(NIntent __instance)
 	{
+		if (CompatWindow.BackOff) return;
 		try
 		{
 			// 格挡/血量每帧都可能变，但没必要每帧重算整个战场：80ms 一次就够跟手了。

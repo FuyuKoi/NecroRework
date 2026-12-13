@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -149,6 +149,16 @@ internal static class RandomForeseerCompat
                     typeof(MegaCrit.Sts2.Core.Models.Cards.GlimpseBeyond), mirrorGlimpse);
             }
 
+            // 吞噬生命（X 费的攻击）：对方没有它的镜像时会抛 KeyNotFoundException 刷错误，
+            // 这里补一个「不做任何模拟」的空镜像，让预测不再报错。
+            MethodInfo? mirrorNoop = typeof(RandomForeseerCompat)
+                .GetMethod(nameof(MirrorNoop), BindingFlags.Static | BindingFlags.NonPublic);
+            if (mirrorNoop != null)
+            {
+                TryRegister(registerOpen, registry,
+                    typeof(MegaCrit.Sts2.Core.Models.Cards.DevourLife), mirrorNoop);
+            }
+
             // 它在构造 Registry 时就把「哪张牌有镜像」缓存下来了，晚注册必须主动失效缓存，
             // 否则新注册的牌查不到（CanMirror 依旧 false，界面上就不显示预测）。
             try
@@ -259,6 +269,16 @@ internal static class RandomForeseerCompat
             return false;
         }
     }
+
+    /// <summary>空镜像：只为了让随机数预测不再对这张卡抛 KeyNotFoundException。</summary>
+    private static void MirrorNoop(object cardObject, object context)
+    {
+        if (_noopMirrorLogged) return;
+        _noopMirrorLogged = true;
+        Main.Log.Info($"[{Main.ModId}] 吞噬生命：已挂空镜像（预测不报错，但不额外推算）");
+    }
+
+    private static bool _noopMirrorLogged;
 
     /// <summary>对方的出牌镜像回调：把「烧掉手牌 → 生成等量随机牌」这套结果喂给它的模拟器。</summary>
     private static void Mirror(object cardObject, object context)

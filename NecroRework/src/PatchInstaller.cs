@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using HarmonyLib;
 using MegaCrit.Sts2.Core.Entities.Cards;
 using MegaCrit.Sts2.Core.Localization.DynamicVars;
@@ -121,11 +121,12 @@ internal static class PatchInstaller
         // 撞 ID 兜底：别的 mod 和我们（或彼此）用了同一个模型 ID 时，跳过重复的那个而不是崩在启动画面
         Safe("撞 ID 兜底", () => ModelConflictGuard.Install(harmony));
         // 自制能力的图标重定向 + 为你而死的自定义图标
-        Safe("能力图标", () => PowerIcons.Install(harmony));
+        if (!SafeMode.NoCombatHooks) Safe("能力图标", () => PowerIcons.Install(harmony));
+        Safe("兼容层", () => CompatWindow.Install(harmony));
         // 奥斯提血条 75% 不透明度
         Safe("奥斯提血条", () => OstyHpBar.Install(harmony));
         // 攻击意图数字后追加「（x）」：格挡 + 奥斯提减伤后玩家实际会掉的伤害
-        Safe("意图伤害提示", () => IntentPreview.Install(harmony));
+        if (!SafeMode.NoCombatHooks) Safe("意图伤害提示", () => IntentPreview.Install(harmony));
         // 自制卡牌的卡图替换
         Safe("卡图替换", () => CardArt.Install(harmony));
         // 灾厄也能杀死奥斯提（原版只结算 player/enemy 生物，宠物不在参与者名单里）
@@ -189,7 +190,7 @@ internal static class PatchInstaller
         Safe("命运同担", () => SharedFateRework.Install(harmony));
 
         // 飘荡的附魔图标（原版接口只吃 res:// 里的 CompressedTexture2D，这里在卡面刷新后替换）
-        Safe("飘荡图标", () => DriftIcon.Install(harmony));
+        if (!SafeMode.NoCombatHooks) Safe("飘荡图标", () => DriftIcon.Install(harmony));
         Safe("飘荡补写虚无", () => DriftPatches.InstallEnchantHook(harmony));
         Safe("飘荡关键词", () => DriftKeywords.Install(harmony));
 
@@ -220,11 +221,13 @@ internal static class PatchInstaller
         // 药水援助奥斯提：力量类药水可以点奥斯提（默认开启，设置页可关）
         Safe("药水援助奥斯提", () => PotionAssist.Install(harmony));
         Safe("灾厄悬停提示", () => DoomHoverTip.Install(harmony));
-        Safe("战斗内读数", () => CombatReadouts.Install(harmony));
+        if (!SafeMode.NoCombatHooks) Safe("战斗内读数", () => CombatReadouts.Install(harmony));
         Safe("宠物仪式", () => PetRitualFix.Install(harmony));
+        Safe("宠物临时力量", () => TempStrengthPetFix.Install(harmony));
+        Safe("伤害预览守卫", () => PreviewGuard.Install(harmony));
 
         // 死者苏生期间敌人意图数字变青色
-        Safe("意图染色", () => IntentWardTint.Install(harmony));
+        if (!SafeMode.NoCombatHooks) Safe("意图染色", () => IntentWardTint.Install(harmony));
 
         // 攻击结算总闸门：单个监听者抛异常不再让牌卡在 Play 堆（视觉上的「卡在半空」）
         Safe("攻击钩子保护", () => HookAttackGuard.Install(harmony));
@@ -234,6 +237,9 @@ internal static class PatchInstaller
         Safe("角色Boss联动", () => BossSynergy.Install(harmony));
         Safe("玩家Boss宠物debuff兼容", () => BossPetDebuffCompat.Install(harmony));
         UndyingSigilRework.Install(harmony);
+        UndyingSigilTips.Install(harmony);
+        XCostCards.Install(harmony);
+        DamageDedupe.Install(harmony);
         Main.Log.Info($"[{Main.ModId}] 已挂载 {Reworks.Vars.Count} 个数值改写 / {Reworks.Play.Count} 个效果改写 / {Reworks.Upgrade.Count} 个升级补充 / {Reworks.UpgradeReplace.Count} 个升级替换 / {Reworks.Costs.Count} 个费用改写 / {Reworks.Keywords.Count} 个关键词改写 / {Reworks.Tips.Count} 个提示改写");
         Main.Log.Info(NecroSettings.ForceOverride
             ? $"[{Main.ModId}] 最高优先级已开启：本 mod 的原版卡改动会压过其它 mod 的同类改动（prefix {prefixPriority} / postfix {postfixPriority}）"

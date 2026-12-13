@@ -132,6 +132,8 @@ internal static class DriftIcon
 
     private static Image? LoadImage()
     {
+        Image? embeddedImage = EmbeddedAssets.TryLoadImage(IconFile);
+        if (embeddedImage != null) return embeddedImage;
         if (_tried) return _image;
         _tried = true;
 

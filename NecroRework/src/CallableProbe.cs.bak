@@ -1,0 +1,107 @@
+﻿using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using Godot;
+using HarmonyLib;
+
+namespace NecroRework;
+
+/// <summary>
+/// 诊断探针（临时，找到人之后整段可删）。
+/// 联机进战斗房间时会崩在 Godot 原生的
+/// 「Parameter "delegate_handle.value" is null」（managed_callable.cpp:96），
+/// 它只在「有人把临时 Callable 交给引擎延迟调用、委托句柄先被回收」时出现。
+/// 这里记录「谁在造 Callable」「谁在 CallDeferred / Call」，把调用方点出来。
+/// </summary>
+internal static class CallableProbe
+{
+    private const int Cap = 150;
+
+    private static int _fromLogged;
+    private static int _deferLogged;
+    private static int _callLogged;
+
+    public static void Install(Harmony harmony)
+    {
+        TryPatch(harmony, typeof(Callable), "From", new[] { typeof(Delegate) }, nameof(FromPrefix));
+        TryPatch(harmony, typeof(Callable), "CallDeferred", new[] { typeof(Variant[]) }, nameof(CallDeferredPrefix));
+        TryPatch(harmony, typeof(Callable), "Call", new[] { typeof(Variant[]) }, nameof(CallPrefix));
+    }
+
+    private static void TryPatch(Harmony harmony, Type type, string name, Type[] args, string prefixName)
+    {
+        try
+        {
+            MethodInfo target = AccessTools.Method(type, name, args);
+            if (target == null)
+            {
+                string sig = string.Join(",", args.Select(t => t.Name));
+                Main.Log.Warn($"[{Main.ModId}][Callable探针] 找不到 {type.Name}.{name}({sig})，跳过");
+                return;
+            }
+
+            harmony.Patch(target, prefix: new HarmonyMethod(typeof(CallableProbe), prefixName));
+        }
+        catch (Exception e)
+        {
+            Main.Log.Warn($"[{Main.ModId}][Callable探针] 装 {name} 失败：{e.Message}");
+        }
+    }
+
+    private static void FromPrefix() => Report("From", ref _fromLogged);
+
+    private static void CallDeferredPrefix() => Report("CallDeferred", ref _deferLogged);
+
+    private static void CallPrefix() => Report("Call", ref _callLogged);
+
+    private static void Report(string tag, ref int counter)
+    {
+        if (counter >= Cap)
+        {
+            if (counter == Cap)
+            {
+                counter++;
+                Main.Log.Info($"[{Main.ModId}][Callable探针] {tag} 已记满 {Cap} 条，后续不再记录");
+            }
+
+            return;
+        }
+
+        counter++;
+
+        try
+        {
+            var frames = new StackTrace(2, false).GetFrames();
+            if (frames == null) return;
+
+            var sb = new StringBuilder();
+            int shown = 0;
+
+            foreach (StackFrame frame in frames)
+            {
+                MethodBase? method = frame.GetMethod();
+                Type? owner = method?.DeclaringType;
+                if (method == null || owner == null) continue;
+
+                if (owner == typeof(CallableProbe)) continue;
+
+                string name = owner.FullName ?? owner.Name;
+                if (name.StartsWith("Godot.", StringComparison.Ordinal)) continue;
+                if (name.StartsWith("HarmonyLib", StringComparison.Ordinal)) continue;
+
+                sb.Append(name).Append('.').Append(method.Name).Append(" <- ");
+                if (++shown >= 4) break;
+            }
+
+            if (shown == 0) return;
+
+            Main.Log.Info($"[{Main.ModId}][Callable探针] {tag} by {sb}");
+        }
+        catch
+        {
+            // 探针自己不许抛
+        }
+    }
+}
